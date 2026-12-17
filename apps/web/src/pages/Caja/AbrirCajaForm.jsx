@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Unlock } from 'lucide-react';
 import { abrirCaja } from '../../api/cajaApi';
 import MontoInicialCampo from './MontoInicialCampo';
-import { montoInicialListo } from './cajaHelpers';
+import { BASE_POR_DEFECTO, montoInicialListo } from './cajaHelpers';
 
 // Abrir el turno: el efectivo con el que arranca el cajon (se declara; puede ser cero marcandolo).
 const AbrirCajaForm = ({ onOpened, onError }) => {
-  const [monto, setMonto] = useState(0);
+  const [monto, setMonto] = useState(BASE_POR_DEFECTO);
   const [sinEfectivo, setSinEfectivo] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -16,7 +16,7 @@ const AbrirCajaForm = ({ onOpened, onError }) => {
     onError('');
     try {
       await abrirCaja({ monto_inicial: monto });
-      setMonto(0);
+      setMonto(BASE_POR_DEFECTO);
       setSinEfectivo(false);
       await onOpened();
     } catch (err) {
@@ -32,7 +32,7 @@ const AbrirCajaForm = ({ onOpened, onError }) => {
         <Unlock className="h-5 w-5 text-rosewood" aria-hidden="true" />
         <h2 className="text-xl font-bold text-gray-900">Abrir caja</h2>
       </div>
-      <p className="mb-4 text-sm text-gray-600">Cuenta el efectivo que hay en el cajón antes de empezar a vender.</p>
+      <p className="mb-4 text-sm text-gray-600">Confirma la base que queda siempre en el cajón (viene en $50.000, cámbiala si es otra). No cuenta en las ventas ni en el cierre.</p>
       <form className="space-y-3" onSubmit={handleSubmit}>
         <MontoInicialCampo id="caja-apertura" label="Efectivo inicial en el cajón" monto={monto} onMonto={setMonto} sinEfectivo={sinEfectivo} onSinEfectivo={setSinEfectivo} />
         <button

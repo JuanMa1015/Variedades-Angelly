@@ -9,6 +9,11 @@ export const abrirCaja = ({ monto_inicial }) => {
   return apiPost('/api/caja/apertura', { monto_inicial });
 };
 
+// Abono libre a la caja abierta: monto, medio de pago y descripcion opcional (no es venta ni abono de cliente).
+export const registrarIngresoCaja = ({ monto, descripcion, medio_pago }) => {
+  return apiPost('/api/caja/ingresos', { monto, descripcion, medio_pago });
+};
+
 // `observaciones` es una nota opcional que explica un descuadre.
 export const cerrarCaja = ({ monto_cierre, observaciones }) => {
   const body = { monto_cierre };

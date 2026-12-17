@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from src.infrastructure.database.models import FacturaCompraModel, GastoModel
+from src.infrastructure.database.models import FacturaCompraModel, GastoModel, IngresoCajaModel
 from src.infrastructure.repositories.ingresos import cobros_por_metodo
 
 
@@ -44,6 +44,13 @@ def calcular_metricas(db: Session, caja_id: int) -> MetricasCaja:
             FacturaCompraModel.anulada.is_(False),
         ),
     ).scalar_one()
+    # Los abonos libres a la caja entran por su medio de pago igual que un cobro (no son ventas ni tocan el stock).
+    for metodo, total in db.execute(
+        select(IngresoCajaModel.medio_pago, func.coalesce(func.sum(IngresoCajaModel.monto), 0.0))
+        .where(IngresoCajaModel.caja_id == caja_id, IngresoCajaModel.anulado.is_(False))
+        .group_by(IngresoCajaModel.medio_pago),
+    ).all():
+        por_metodo[metodo] = por_metodo.get(metodo, 0.0) + float(total or 0.0)
     return MetricasCaja(
         efectivo=por_metodo.get("efectivo", 0.0),
         transferencia=por_metodo.get("transferencia", 0.0),

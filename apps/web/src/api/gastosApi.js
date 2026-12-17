@@ -1,4 +1,9 @@
-import { apiGet } from './httpClient';
+import { apiGet, apiPost } from './httpClient';
+
+// Gasto pagado en efectivo: sale del cajon y resta del efectivo esperado del turno abierto.
+export const crearGasto = ({ categoria, descripcion, monto, medio_pago = 'efectivo' }) => (
+  apiPost('/api/gastos', { categoria, descripcion, monto, medio_pago })
+);
 
 // Los gastos cambian con cada registro o anulacion: siempre se piden al servidor, sin cache.
 const sinCache = (signal) => ({ signal, skipCache: true });

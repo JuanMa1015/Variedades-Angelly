@@ -24,7 +24,11 @@ const Comparacion = ({ contado, esperado }) => {
   );
 };
 
-const CerrarCajaForm = ({ saldoEsperado, confirmar, onClosed, onError }) => {
+// `base` es lo que se deja siempre en el cajon: el vendedor la aparta y cuenta solo el resto (lo vendido menos gastos).
+// El sistema guarda el cajon completo, por eso al cerrar se le suma la base a lo contado.
+const CerrarCajaForm = ({ base = 0, saldoEsperado, confirmar, onClosed, onError }) => {
+  const baseNum = Number(base) || 0;
+  const esperadoSinBase = saldoEsperado == null ? null : Number(saldoEsperado) - baseNum;
   const [contado, setContado] = useState(0);
   const [escrito, setEscrito] = useState(false);
   const [nota, setNota] = useState('');
@@ -34,20 +38,20 @@ const CerrarCajaForm = ({ saldoEsperado, confirmar, onClosed, onError }) => {
     event.preventDefault();
     onError('');
     if (!escrito) {
-      onError('Cuenta el efectivo del cajón y escribe el total (si no hay nada, escribe 0)');
+      onError(`Aparta la base de ${formatMoney(baseNum)}, cuenta el efectivo que sobra y escribe el total (si no hay nada, escribe 0)`);
       return;
     }
     // Un cero de más o de menos cambia todo el cuadre: se confirma lo escrito antes de cerrar.
     const seguro = await confirmar({
       title: 'Cerrar la caja',
       variant: 'primary',
-      message: `Vas a cerrar el turno con ${formatMoney(contado)} contados en el cajón. Después no se puede reabrir.`,
+      message: `Vas a cerrar el turno con ${formatMoney(contado)} contados (sin la base de ${formatMoney(baseNum)}, que se queda en el cajón). Después no se puede reabrir.`,
     });
     if (!seguro) return;
 
     setSaving(true);
     try {
-      const cierre = await cerrarCaja({ monto_cierre: contado, observaciones: nota.trim() });
+      const cierre = await cerrarCaja({ monto_cierre: contado + baseNum, observaciones: nota.trim() });
       setContado(0);
       setEscrito(false);
       setNota('');
@@ -67,19 +71,19 @@ const CerrarCajaForm = ({ saldoEsperado, confirmar, onClosed, onError }) => {
       </div>
       {saldoEsperado == null && (
         <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-800">
-          Cuenta el efectivo del cajón y escribe el total. El sistema comparará al cerrar.
+          Aparta la base de {formatMoney(baseNum)}, cuenta el efectivo que queda y escribe el total. El sistema comparará al cerrar.
         </p>
       )}
       <form className="space-y-3" onSubmit={handleSubmit}>
         <MoneyInput
           id="caja-cierre"
-          label="Efectivo contado en el cajón"
+          label="Efectivo contado (sin la base)"
           value={contado}
           onChange={(valor) => { setContado(valor); setEscrito(true); }}
-          placeholder="Monto final en caja"
+          placeholder="Efectivo que sobra, sin la base"
           large
         />
-        {escrito && saldoEsperado != null && <Comparacion contado={contado} esperado={saldoEsperado} />}
+        {escrito && esperadoSinBase != null && <Comparacion contado={contado} esperado={esperadoSinBase} />}
         <textarea
           value={nota}
           onChange={(event) => setNota(event.target.value)}

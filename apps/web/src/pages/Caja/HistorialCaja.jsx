@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Edit, History, Printer, Trash2 } from 'lucid
 import Skeleton from '../../components/Skeleton';
 import { formatDateTime, formatMoney } from '../../utils/format';
 import MovimientosTurno from './MovimientosTurno';
-import { etiquetaDescuadre } from './cajaHelpers';
+import { etiquetaDescuadre, sinBase } from './cajaHelpers';
 
 const TONOS = {
   ok: 'bg-emerald-50 text-emerald-700',
@@ -32,13 +32,13 @@ const Dato = ({ titulo, valor }) => (
 const DetalleTurno = ({ caja, version, isSuperadmin, onPrint, onEdit, onDelete }) => (
   <div className="space-y-4 bg-gray-50/70 px-4 py-4 sm:px-6">
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-      <Dato titulo="Inicial" valor={formatMoney(caja.monto_inicial)} />
+      <Dato titulo="Base (se deja)" valor={formatMoney(caja.monto_inicial)} />
       <Dato titulo="Efectivo" valor={formatMoney(caja.monto_ventas_efectivo)} />
       <Dato titulo="Transferencias" valor={formatMoney(caja.monto_ventas_transferencia)} />
       <Dato titulo="Tarjeta" valor={formatMoney(caja.monto_ventas_tarjeta)} />
       <Dato titulo="Gastos y compras" valor={formatMoney(caja.monto_gastos)} />
-      <Dato titulo="Esperado" valor={caja.saldo_esperado != null ? formatMoney(caja.saldo_esperado) : '—'} />
-      <Dato titulo="Contado" valor={caja.monto_cierre != null ? formatMoney(caja.monto_cierre) : '—'} />
+      <Dato titulo="Esperado (sin base)" valor={caja.saldo_esperado != null ? formatMoney(sinBase(caja.saldo_esperado, caja)) : '—'} />
+      <Dato titulo="Contado (sin base)" valor={caja.monto_cierre != null ? formatMoney(sinBase(caja.monto_cierre, caja)) : '—'} />
     </div>
     {caja.observaciones && (
       <p className="rounded-lg bg-white px-3 py-2 text-sm text-gray-700"><strong>Nota:</strong> {caja.observaciones}</p>

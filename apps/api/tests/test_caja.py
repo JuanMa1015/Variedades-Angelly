@@ -235,6 +235,65 @@ def test_caja_apertura_y_cierre_exitoso(caja_client: tuple[TestClient, dict, dic
     assert data["fecha_cierre"] is not None
 
 
+def test_caja_ingreso_libre_suma_por_su_medio_y_no_es_venta(
+    caja_client: tuple[TestClient, dict, dict, sessionmaker],
+) -> None:
+    """Un abono libre en efectivo sube el efectivo esperado; por transferencia no toca el cajon."""
+    client, headers, _, _ = caja_client
+    client.post("/api/caja/apertura", json={"monto_inicial": 50000}, headers=headers)
+
+    efectivo = client.post("/api/caja/ingresos", json={"monto": 8000, "descripcion": " Propina "}, headers=headers)
+    assert efectivo.status_code == 201
+    assert efectivo.json()["descripcion"] == "Propina"
+    assert efectivo.json()["medio_pago"] == "efectivo"
+    transf = client.post("/api/caja/ingresos", json={"monto": 3000, "medio_pago": "transferencia"}, headers=headers)
+    assert transf.status_code == 201
+
+    caja = client.get("/api/caja/estado", headers=headers).json()["caja_actual"]
+    assert caja["monto_ventas_efectivo"] == 8000.0
+    assert caja["monto_ventas_transferencia"] == 3000.0
+    assert caja["monto_inicial"] == 50000.0
+
+    movimientos = client.get(f"/api/caja/{caja['id']}/movimientos", headers=headers).json()
+    assert sorted(m["tipo"] for m in movimientos) == ["ingreso_caja", "ingreso_caja"]
+    assert {m["descripcion"] for m in movimientos} == {"Propina", "Abono a caja"}
+
+
+def test_caja_gasto_mamita_resta_del_efectivo_esperado(
+    caja_client: tuple[TestClient, dict, dict, sessionmaker],
+) -> None:
+    """Lo de Mamita se registra como gasto en efectivo: baja el efectivo esperado y sale en los movimientos."""
+    client, headers, _, _ = caja_client
+    client.post("/api/caja/apertura", json={"monto_inicial": 50000}, headers=headers)
+    gasto = client.post(
+        "/api/gastos",
+        json={"categoria": "Mamita", "descripcion": "2 x Coca-Cola 1.5L, 1 x Canasta huevos", "monto": 29000, "medio_pago": "efectivo"},
+        headers=headers,
+    )
+    assert gasto.status_code == 201
+
+    caja = client.get("/api/caja/estado", headers=headers).json()["caja_actual"]
+    assert caja["monto_gastos"] == 29000.0
+    cierre = client.post("/api/caja/cierre", json={"monto_cierre": 21000}, headers=headers).json()
+    assert cierre["saldo_esperado"] == 21000.0  # 50.000 de base - 29.000 de Mamita
+    assert cierre["descuadre"] == 0.0
+
+    movimientos = client.get(f"/api/caja/{cierre['id']}/movimientos", headers=headers).json()
+    assert [(m["tipo"], m["descripcion"].split(" · ")[0]) for m in movimientos] == [("gasto", "mamita")]
+
+
+def test_caja_ingreso_libre_exige_caja_abierta_y_monto_positivo(
+    caja_client: tuple[TestClient, dict, dict, sessionmaker],
+) -> None:
+    client, headers, _, _ = caja_client
+    assert client.post("/api/caja/ingresos", json={"monto": 1000}, headers=headers).status_code == 409
+
+    client.post("/api/caja/apertura", json={"monto_inicial": 50000}, headers=headers)
+    assert client.post("/api/caja/ingresos", json={"monto": 0}, headers=headers).status_code == 422
+    assert client.post("/api/caja/ingresos", json={"monto": -5}, headers=headers).status_code == 422
+    assert client.post("/api/caja/ingresos", json={"monto": 1000, "medio_pago": "cheque"}, headers=headers).status_code == 422
+
+
 def test_caja_la_base_no_cuenta_como_venta_ni_como_efectivo_a_entregar(
     caja_client: tuple[TestClient, dict, dict, sessionmaker],
 ) -> None:

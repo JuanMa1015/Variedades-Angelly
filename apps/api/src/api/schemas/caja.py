@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -20,6 +20,24 @@ class CierreCajaRequest(BaseModel):
     monto_cierre: Annotated[float, Field(ge=0)]
     # Nota opcional para explicar un descuadre (p. ej. "faltaron $500 por un vuelto").
     observaciones: Annotated[str | None, Field(max_length=500)] = None
+
+
+class IngresoCajaRequest(BaseModel):
+    """Entrada para registrar dinero que entra a la caja (abono libre): monto y descripcion opcional."""
+
+    monto: Annotated[float, Field(gt=0, le=999_999_999)]
+    descripcion: Annotated[str | None, Field(max_length=255)] = None
+    medio_pago: Literal["efectivo", "transferencia", "tarjeta"] = "efectivo"
+
+
+class IngresoCajaResponse(BaseModel):
+    id: int
+    monto: float
+    descripcion: str | None = None
+    medio_pago: str
+    fecha: datetime
+    registrado_por: str
+    caja_id: int
 
 
 class ActualizarCajaRequest(BaseModel):

@@ -63,7 +63,7 @@ describe('Caja', () => {
 
     renderCaja();
 
-    await waitFor(() => expect(screen.getByText(/Cuenta el efectivo del cajón/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Aparta la base de \$ 5\.000, cuenta el efectivo que queda/)).toBeInTheDocument());
     expect(screen.queryByText('Efectivo esperado')).not.toBeInTheDocument();
     expect(screen.queryByText(/Descuadre:/)).not.toBeInTheDocument();
   });
@@ -74,8 +74,10 @@ describe('Caja', () => {
 
     renderCaja();
 
+    // El esperado no incluye la base: $ 7.000 en el cajón - $ 5.000 de base = $ 2.000.
     expect(await screen.findByText('Efectivo esperado')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Efectivo contado en el cajón'), { target: { value: '6500' } });
+    expect(screen.getByText('Efectivo esperado').nextElementSibling).toHaveTextContent('$ 2.000');
+    fireEvent.change(screen.getByLabelText('Efectivo contado (sin la base)'), { target: { value: '1500' } });
     expect(screen.getByText('Faltan $ 500')).toBeInTheDocument();
   });
 
@@ -94,8 +96,8 @@ describe('Caja', () => {
     apiMocks.cerrarCaja.mockResolvedValue({ descuadre: -500 });
     renderCaja();
 
-    const input = await screen.findByPlaceholderText('Monto final en caja');
-    fireEvent.change(input, { target: { value: '6500' } });
+    const input = await screen.findByPlaceholderText('Efectivo que sobra, sin la base');
+    fireEvent.change(input, { target: { value: '1500' } });
     fireEvent.change(screen.getByLabelText('Nota del cierre'), { target: { value: 'Falto un vuelto' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar caja' }));
 
@@ -104,6 +106,7 @@ describe('Caja', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
 
     await waitFor(() => expect(screen.getByText(/faltan/)).toBeInTheDocument());
+    // Se cuenta sin la base ($ 1.500); el sistema guarda el cajón completo: 1.500 + 5.000 de base.
     expect(apiMocks.cerrarCaja).toHaveBeenCalledWith({ monto_cierre: 6500, observaciones: 'Falto un vuelto' });
   });
 
@@ -111,7 +114,7 @@ describe('Caja', () => {
     apiMocks.fetchCajaEstado.mockResolvedValue({ abierta: true, caja_actual: cajaAbierta(null), ultimo_cierre: null });
     renderCaja();
 
-    fireEvent.change(await screen.findByPlaceholderText('Monto final en caja'), { target: { value: '6500' } });
+    fireEvent.change(await screen.findByPlaceholderText('Efectivo que sobra, sin la base'), { target: { value: '1500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar caja' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
 
@@ -124,15 +127,27 @@ describe('Caja', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Cerrar caja' }));
 
-    expect(await screen.findByText(/Cuenta el efectivo del cajón y escribe el total \(si/)).toBeInTheDocument();
+    expect(await screen.findByText(/cuenta el efectivo que sobra y escribe el total \(si/)).toBeInTheDocument();
     expect(apiMocks.cerrarCaja).not.toHaveBeenCalled();
   });
 
-  it('no deja abrir la caja sin declarar el efectivo inicial', async () => {
+  it('la apertura viene con la base de $ 50.000 y abre con un solo clic', async () => {
+    apiMocks.fetchCajaEstado.mockResolvedValue({ abierta: false, caja_actual: null, ultimo_cierre: null });
+    apiMocks.abrirCaja.mockResolvedValue({});
+    renderCaja();
+
+    expect(await screen.findByLabelText('Efectivo inicial en el cajón')).toHaveValue('50.000');
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir caja' }));
+
+    await waitFor(() => expect(apiMocks.abrirCaja).toHaveBeenCalledWith({ monto_inicial: 50000 }));
+  });
+
+  it('si se borra la base no deja abrir sin declararla', async () => {
     apiMocks.fetchCajaEstado.mockResolvedValue({ abierta: false, caja_actual: null, ultimo_cierre: null });
     renderCaja();
 
-    const abrir = await screen.findByRole('button', { name: 'Abrir caja' });
+    fireEvent.change(await screen.findByLabelText('Efectivo inicial en el cajón'), { target: { value: '' } });
+    const abrir = screen.getByRole('button', { name: 'Abrir caja' });
     expect(abrir).toBeDisabled();
     expect(screen.getByText(/Escribe cuánto efectivo hay, o marca que empiezas sin efectivo/)).toBeInTheDocument();
     fireEvent.click(abrir);

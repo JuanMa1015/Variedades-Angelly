@@ -16,6 +16,7 @@ from src.infrastructure.database.models import (
     ClienteModel,
     FacturaCompraModel,
     GastoModel,
+    IngresoCajaModel,
     ProveedorModel,
     VentaModel,
 )
@@ -106,6 +107,24 @@ def _gastos(db: Session, caja: CierreCajaModel, hasta: datetime) -> list[Movimie
     ]
 
 
+def _ingresos(db: Session, caja: CierreCajaModel) -> list[MovimientoCajaResponse]:
+    """Abonos libres a la caja (monto y descripcion opcional)."""
+    ingresos = db.execute(select(IngresoCajaModel).where(IngresoCajaModel.caja_id == caja.id)).scalars().all()
+    return [
+        MovimientoCajaResponse(
+            tipo="ingreso_caja",
+            id=i.id,
+            fecha=i.fecha,
+            descripcion=i.descripcion or "Abono a caja",
+            metodo_pago=i.medio_pago,
+            monto=0.0 if i.anulado else float(i.monto),
+            total=float(i.monto) if i.anulado else None,
+            anulada=bool(i.anulado),
+        )
+        for i in ingresos
+    ]
+
+
 def _compras(db: Session, caja: CierreCajaModel) -> list[MovimientoCajaResponse]:
     """Facturas de compra del turno (solo las que quedaron en esta caja; no hay turnos viejos que reconstruir)."""
     facturas = db.execute(select(FacturaCompraModel).where(FacturaCompraModel.caja_id == caja.id)).scalars().all()
@@ -128,5 +147,5 @@ def _compras(db: Session, caja: CierreCajaModel) -> list[MovimientoCajaResponse]
 def movimientos_de_turno(db: Session, caja: CierreCajaModel) -> list[MovimientoCajaResponse]:
     """Ventas (lo cobrado), abonos y gastos del turno, del mas reciente al mas antiguo."""
     hasta = caja.fecha_cierre or datetime.now(UTC).replace(tzinfo=None)
-    todos = [*_ventas(db, caja, hasta), *_abonos(db, caja, hasta), *_gastos(db, caja, hasta), *_compras(db, caja)]
+    todos = [*_ventas(db, caja, hasta), *_abonos(db, caja, hasta), *_gastos(db, caja, hasta), *_ingresos(db, caja), *_compras(db, caja)]
     return sorted(todos, key=lambda m: m.fecha, reverse=True)
