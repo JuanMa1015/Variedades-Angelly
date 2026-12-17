@@ -1,7 +1,7 @@
 """ingresos_caja: dinero que entra a la caja sin ser venta ni abono de cliente
 
-Revision ID: n1c2d3e4f5a6
-Revises: m0b1c2d3e4f5
+Revision ID: s6b7c8d9e0f1
+Revises: r5a6b7c8d9e0
 Create Date: 2026-12-17 14:00:00
 
 Idempotente: solo crea la tabla si falta.
@@ -12,8 +12,8 @@ from alembic import op
 import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
-revision: str = "n1c2d3e4f5a6"
-down_revision: Union[str, None] = "m0b1c2d3e4f5"
+revision: str = "s6b7c8d9e0f1"
+down_revision: Union[str, None] = "r5a6b7c8d9e0"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
