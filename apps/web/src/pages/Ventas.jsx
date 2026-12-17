@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { History } from 'lucide-react';
+import { History, Wallet } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { apiGet, apiPost } from '../api/httpClient';
 import ErrorMessage from '../components/ErrorMessage';
 import SuccessMessage from '../components/SuccessMessage';
 import useConfirm from '../components/useConfirm';
+import AjusteStockModal from './Inventario/AjusteStockModal';
+import EditarProductoModal from './Inventario/EditarProductoModal';
+import HistorialStockModal from './Inventario/HistorialStockModal';
+import { useAccionesProducto } from './Inventario/useAccionesProducto';
+import AbonosVentaModal from './Ventas/AbonosVentaModal';
 import ProductSelectionView from './Ventas/ProductSelectionView';
 import CartPanel from './Ventas/CartPanel';
 import SaleReceiptPanel from './Ventas/SaleReceiptPanel';
@@ -63,6 +68,34 @@ const Ventas = () => {
   const [submittingVenta, setSubmittingVenta] = useState(false);
   const [ventaCompletada, setVentaCompletada] = useState(null);
   const [historialAbierto, setHistorialAbierto] = useState(false);
+  const [abonosAbierto, setAbonosAbierto] = useState(false);
+
+  // Los tres puntos de cada producto: editar, ajustar stock, historial y eliminar, sin salir de la venta.
+  const esVendedor = user?.role === 'vendedor';
+  const puedeAdministrar = user?.role === 'admin' || user?.role === 'superadmin';
+  const acciones = useAccionesProducto({
+    recargar: () => data.reload().catch(() => {}),
+    setError,
+    confirm,
+    textoDesactivar: (producto) => (esVendedor
+      ? {
+        title: 'Eliminar producto',
+        confirmLabel: 'Eliminar',
+        message: `¿Eliminar "${producto.nombre}"? Dejará de aparecer en el inventario y en las ventas. Las ventas que ya se hicieron se conservan.`,
+      }
+      : { message: `¿Desactivar "${producto.nombre}"? Podrás verlo y reactivarlo desde Inventario.` }),
+    palabraExito: esVendedor ? 'eliminado' : 'desactivado',
+  });
+  const menuProducto = {
+    canDeactivate: puedeAdministrar,
+    puedeEliminar: puedeAdministrar || esVendedor,
+    etiquetaEliminar: esVendedor ? 'Eliminar' : 'Desactivar',
+    onEditar: acciones.abrirEditar,
+    onAjustar: acciones.abrirAjuste,
+    onHistorial: acciones.abrirHistorial,
+    onEliminar: acciones.handleDesactivar,
+    onReactivar: acciones.handleReactivar,
+  };
 
   const [newClient, setNewClient] = useState({ nombre: '', telefono: '' });
   const [isNewClientOpen, setIsNewClientOpen] = useState(false);
@@ -436,10 +469,20 @@ const Ventas = () => {
     <div ref={rootRef} className="flex flex-col gap-3 pb-20 lg:pb-0">
       <ErrorMessage message={error} onDismiss={() => setError('')} />
       <SuccessMessage message={success} onDismiss={() => setSuccess('')} />
+      <SuccessMessage message={acciones.success} onDismiss={() => acciones.setSuccess('')} />
 
       {data.cajaAbierta === false ? <CajaGate onOpened={() => data.reload()} /> : (
       <>
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {esVendedor && (
+          <button
+            type="button"
+            onClick={() => setAbonosAbierto(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50"
+          >
+            <Wallet className="h-3.5 w-3.5" aria-hidden="true" /> Abonos
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setHistorialAbierto(true)}
@@ -464,6 +507,7 @@ const Ventas = () => {
             favorites={preferences.favorites}
             onToggleFavorite={preferences.toggleFavorite}
             quickPickProductos={quickPickProductos}
+            menuProducto={menuProducto}
           />
         </div>
 
@@ -558,6 +602,17 @@ const Ventas = () => {
         onSubmit={handleCreateStoreClient}
         saving={creatingClient}
       />
+      {esVendedor && (
+        <AbonosVentaModal
+          abierto={abonosAbierto}
+          clientes={clientesTienda}
+          onRegistrado={() => data.reload().catch(() => {})}
+          onClose={() => setAbonosAbierto(false)}
+        />
+      )}
+      <EditarProductoModal producto={acciones.editando} confirmar={confirm} onSaved={acciones.handleGuardado} onAjustar={acciones.abrirAjuste} onClose={acciones.cerrarEditar} />
+      <AjusteStockModal producto={acciones.ajustando} onAjustado={acciones.handleAjustado} onClose={acciones.cerrarAjuste} />
+      <HistorialStockModal producto={acciones.historial} onClose={acciones.cerrarHistorial} />
       {ConfirmModal}
     </div>
   );

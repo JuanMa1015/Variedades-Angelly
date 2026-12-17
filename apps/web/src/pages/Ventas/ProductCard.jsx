@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { Plus, Star } from 'lucide-react';
+import MenuProducto from '../Inventario/MenuProducto';
 import ProductImage from './ProductImage';
 
 const LOW_STOCK_LIMIT = 5;
@@ -14,7 +15,7 @@ const StockPill = ({ stock }) => {
   return null;
 };
 
-const ProductCard = ({ producto, qtyInCart, onAdd, formatMoney, isFavorite, onToggleFavorite }) => {
+const ProductCard = ({ producto, qtyInCart, onAdd, formatMoney, isFavorite, onToggleFavorite, menu }) => {
   const stock = Number(producto.stock_actual || 0);
   const outOfStock = stock === 0;
   const atMax = !outOfStock && qtyInCart >= stock;
@@ -37,7 +38,7 @@ const ProductCard = ({ producto, qtyInCart, onAdd, formatMoney, isFavorite, onTo
           <ProductImage producto={producto} />
           <div className="absolute bottom-2 left-2"><StockPill stock={stock} /></div>
           {selected && (
-            <span className="absolute right-2 top-2 flex h-7 min-w-[28px] items-center justify-center rounded-full bg-rosewood px-2 text-xs font-bold text-white shadow">
+            <span className="absolute bottom-2 right-2 flex h-7 min-w-[28px] items-center justify-center rounded-full bg-rosewood px-2 text-xs font-bold text-white shadow">
               {qtyInCart}
             </span>
           )}
@@ -73,6 +74,16 @@ const ProductCard = ({ producto, qtyInCart, onAdd, formatMoney, isFavorite, onTo
         >
           <Star className="h-4 w-4" fill={isFavorite ? 'currentColor' : 'none'} />
         </button>
+      )}
+
+      {menu && (
+        <MenuProducto
+          producto={producto}
+          {...menu}
+          onFavorito={onToggleFavorite}
+          esFavorito={isFavorite}
+          className="absolute right-2 top-2 z-10 rounded-full bg-white/90 shadow"
+        />
       )}
     </div>
   );

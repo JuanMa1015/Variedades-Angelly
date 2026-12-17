@@ -47,7 +47,9 @@ class CierreCajaResponse(BaseModel):
     abierto_por: str
     cerrado_por: str | None
     saldo_esperado: float | None  # None: el cajero cuenta a ciegas mientras la caja esta abierta
-    total_ingresos: float
+    total_ingresos: float  # lo cobrado en el turno por todos los medios: la base de apertura NO cuenta
+    # Efectivo que sale del cajon al cerrar: lo vendido menos gastos, sin la base, que se deja para el dia siguiente.
+    efectivo_a_entregar: float | None = None
     esta_abierta: bool
     descuadre: float | None = None
     observaciones: str | None = None

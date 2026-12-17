@@ -235,6 +235,19 @@ def test_caja_apertura_y_cierre_exitoso(caja_client: tuple[TestClient, dict, dic
     assert data["fecha_cierre"] is not None
 
 
+def test_caja_la_base_no_cuenta_como_venta_ni_como_efectivo_a_entregar(
+    caja_client: tuple[TestClient, dict, dict, sessionmaker],
+) -> None:
+    """La base de apertura se queda en el cajon: ni suma a lo vendido ni a lo que se entrega al cerrar."""
+    client, headers, _, _ = caja_client
+    client.post("/api/caja/apertura", json={"monto_inicial": 50000}, headers=headers)
+    cierre = client.post("/api/caja/cierre", json={"monto_cierre": 50000}, headers=headers).json()
+    assert cierre["total_ingresos"] == 0.0
+    assert cierre["saldo_esperado"] == 50000.0  # el cajon completo si lleva la base
+    assert cierre["efectivo_a_entregar"] == 0.0  # nada que sacar: queda la misma base de manana
+    assert cierre["descuadre"] == 0.0
+
+
 def test_caja_listar_requiere_auth() -> None:
     """Verifica que GET /api/caja requiera auth."""
     client = TestClient(app)

@@ -97,6 +97,7 @@ const ProductSelectionView = ({
   favorites = EMPTY_SET,
   onToggleFavorite,
   quickPickProductos = [],
+  menuProducto,
 }) => {
   const [activeCategory, setActiveCategory] = useState('Todas');
   const isSearching = searchTerm.trim().length > 0;
@@ -176,6 +177,7 @@ const ProductSelectionView = ({
                   formatMoney={formatMoney}
                   isFavorite={favorites.has(Number(producto.id))}
                   onToggleFavorite={onToggleFavorite}
+                  menu={menuProducto}
                 />
               );
             }}

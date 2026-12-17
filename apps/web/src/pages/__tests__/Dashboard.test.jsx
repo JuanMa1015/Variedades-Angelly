@@ -17,7 +17,7 @@ const DATOS = {
   cobrado: { hoy: periodoCobrado(35000, 25000), semana: periodoCobrado(90000, 60000), mes: periodoCobrado(300000, 200000) },
   gastos: { hoy: 12000, mes: 80000 },
   fiado_tienda: { deuda_total: 90000, clientes_con_deuda: 3, en_alerta: 1, morosos: 1 },
-  caja: { abierta: true, abierta_por: 'vendedor1', desde: '2026-11-12T13:00:00', monto_inicial: 50000, efectivo: 25000, transferencia: 10000, tarjeta: 0, gastos: 12000, efectivo_esperado: 63000 },
+  caja: { abierta: true, abierta_por: 'vendedor1', desde: '2026-11-12T13:00:00', monto_inicial: 50000, efectivo: 25000, transferencia: 10000, tarjeta: 0, gastos: 12000, efectivo_esperado: 63000, efectivo_a_entregar: 13000 },
   productos_mas_vendidos: [
     { nombre: 'Arroz Diana', unidades: 40, total: 120000 },
     { nombre: 'Aceite', unidades: 10, total: 90000 },
@@ -63,7 +63,8 @@ describe('Dashboard del vendedor', () => {
     expect(screen.getByText(/3 ventas · .*20\.000 a crédito/)).toBeTruthy();
     expect(screen.getByText('Cobrado hoy').nextElementSibling.textContent).toMatch(dinero(35000));
     expect(screen.getByText(/Efectivo .*25\.000 · Transf\. .*10\.000/)).toBeTruthy();
-    expect(screen.getByText('Efectivo en caja').nextElementSibling.textContent).toMatch(dinero(63000));
+    // Lo del turno no incluye la base ($50.000); el cajón completo se muestra aparte, como referencia.
+    expect(screen.getByText('Efectivo del turno').nextElementSibling.textContent).toMatch(dinero(13000));
     expect(screen.getByText(/Turno de vendedor1/)).toBeTruthy();
     expect(screen.getByText('Gastos hoy').nextElementSibling.textContent).toMatch(dinero(12000));
     expect(screen.getByText(/Este mes .*80\.000/)).toBeTruthy();

@@ -64,10 +64,11 @@ const ESTILOS = `
 export const buildCierreHtml = (caja, { site }) => {
   const esperado = caja.saldo_esperado;
   const lineas = [
-    fila('Efectivo inicial:', formatMoney(caja.monto_inicial)),
+    fila('Base de apertura:', formatMoney(caja.monto_inicial)),
     fila('Ventas en efectivo:', formatMoney(caja.monto_ventas_efectivo)),
     fila('Gastos y compras en efectivo:', `-${formatMoney(caja.monto_gastos)}`),
-    esperado != null ? fila('Efectivo esperado:', formatMoney(esperado), true) : '',
+    esperado != null ? fila('Efectivo esperado:',formatMoney(esperado), true) : '',
+    esperado != null ? fila('A entregar (sin la base):', formatMoney(esperado - Number(caja.monto_inicial)), true) : '',
     caja.monto_cierre != null ? fila('Efectivo contado:', formatMoney(caja.monto_cierre), true) : '',
   ];
   const etiqueta = etiquetaDescuadre(caja.descuadre);

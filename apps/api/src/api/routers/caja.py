@@ -65,6 +65,7 @@ def _to_cierre_caja_response(
         cerrado_por=cierre.cerrado_por,
         saldo_esperado=saldo_esperado,
         total_ingresos=efectivo + transferencia + tarjeta,
+        efectivo_a_entregar=round(saldo_esperado - monto_inicial, 2),
         esta_abierta=esta_abierta,
         descuadre=cierre.esperado_vs_real if cierre.esperado_vs_real is not None
                   else (float(cierre.monto_cierre) - saldo_esperado if cierre.monto_cierre is not None else None),
@@ -99,7 +100,7 @@ def caja_estado(
 
     caja_actual = _to_cierre_caja_response(caja_abierta, db=db) if caja_abierta is not None else None
     if caja_actual is not None and _es_cierre_ciego(current_user, caja_actual.esta_abierta):
-        caja_actual = caja_actual.model_copy(update={"saldo_esperado": None, "descuadre": None})
+        caja_actual = caja_actual.model_copy(update={"saldo_esperado": None, "efectivo_a_entregar": None, "descuadre": None})
 
     return CajaEstadoResponse(
         abierta=caja_abierta is not None,
