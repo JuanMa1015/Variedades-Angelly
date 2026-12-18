@@ -504,7 +504,7 @@ def _estado_migraciones() -> dict | None:
         return None
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])  # HEAD: los monitores de disponibilidad (UptimeRobot) lo usan
 def health_check():
     db_ok = False
     try:

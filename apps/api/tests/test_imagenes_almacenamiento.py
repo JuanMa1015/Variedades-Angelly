@@ -85,7 +85,14 @@ def test_en_desarrollo_sin_blob_se_guarda_en_disco(auth_client, carpeta) -> None
     assert respuesta.status_code == 200 and respuesta.json()["url"].startswith("/uploads/")
 
 
-NEON = "postgresql+psycopg2://usuario:clave@ep-ejemplo-123.us-east-2.aws.neon.tech/neondb?sslmode=require"
+def test_health_acepta_head_para_los_monitores_de_disponibilidad(auth_client, carpeta) -> None:
+    client, _ = auth_client
+
+    assert client.head("/health").status_code == 200
+    assert client.get("/health").json()["database"] == "connected"
+
+
+NEON ="postgresql+psycopg2://usuario:clave@ep-ejemplo-123.us-east-2.aws.neon.tech/neondb?sslmode=require"
 
 
 @pytest.mark.parametrize(
