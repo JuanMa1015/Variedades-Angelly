@@ -215,6 +215,22 @@ Efectos:
 6. Editar o eliminar una venta fiada de tienda reajusta la deuda del cliente
    (`src/api/services/deuda.py`); editar/borrar un abono de cartera también.
 
+#### Escaneo de códigos de barras en el POS
+
+- **Lector USB/Bluetooth o app tipo Barcode to PC**: "teclean" el código y mandan Enter.
+  El POS lo captura aunque el cursor no esté en la barra (`useCapturaEscaner`: ráfaga de
+  teclas < 80 ms, ≥ 4 dígitos, fuera de campos de texto y diálogos) o en la barra (Enter).
+  Un escaneo que no se agrega deja la barra vacía y suena un pitido (`scanSound.js`).
+- **Celular como lector (gratis, sin límite)**: el celular abre `/escaner` (Chrome Android,
+  `BarcodeDetector` nativo), inicia sesión con el **mismo usuario** del POS y publica cada
+  código en `POST /api/escaner/codigos`; el POS (`useEscanerRemoto`) consulta
+  `GET /api/escaner/codigos?desde_id=` cada segundo y lo trata como un escaneo normal.
+  `GET /api/escaner/estado` le dice al celular si hay un POS escuchando. Roles: vendedor (y
+  superadmin). **El buzón es en memoria** (`services/escaner.py`, caduca en 2 min, máx. 100
+  por usuario, sin tabla ni migración): vale mientras el backend corra con **un solo proceso**
+  (`release_api.sh` usa un solo uvicorn). Si se escala a varios procesos/instancias hay que
+  pasarlo a la base o a Redis. En iPhone (Safari) `BarcodeDetector` no está disponible.
+
 ### 3.2 Cartera (admin)
 
 - `GET/POST/PATCH/DELETE /api/cartera/clientes`

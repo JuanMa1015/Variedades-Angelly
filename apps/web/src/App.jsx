@@ -20,6 +20,7 @@ const Cartera = lazy(() => import('./pages/Cartera'));
 const Gastos = lazy(() => import('./pages/Gastos'));
 const Inventario = lazy(() => import('./pages/Inventario'));
 const Ventas = lazy(() => import('./pages/Ventas'));
+const EscanerCelular = lazy(() => import('./pages/EscanerCelular'));
 const Proveedores = lazy(() => import('./pages/Proveedores'));
 const Facturas = lazy(() => import('./pages/Facturas'));
 const Fidelizacion = lazy(() => import('./pages/Fidelizacion'));
@@ -141,6 +142,7 @@ function App() {
                     <Route path="/inventario" element={<Titled title="Inventario"><Inventario /></Titled>} />
                     <Route path="/fidelizacion" element={<Titled title="Fidelización"><Fidelizacion /></Titled>} />
                     <Route path="/ventas" element={<Titled title="Punto de Venta"><Ventas /></Titled>} />
+                    <Route path="/escaner" element={<Titled title="Escáner del celular"><EscanerCelular /></Titled>} />
                     <Route path="/clientes" element={<Titled title="Clientes de tienda"><ClientesTienda /></Titled>} />
                     <Route path="/facturas" element={<Titled title="Facturas de compra"><Facturas /></Titled>} />
                     <Route path="/gastos" element={<Titled title="Gastos"><Gastos /></Titled>} />

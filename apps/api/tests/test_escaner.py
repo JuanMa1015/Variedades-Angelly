@@ -1,0 +1,184 @@
+"""Pruebas del escaner con el celular: buzon en memoria y endpoints."""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from src.api.services.escaner import (
+    MAX_POR_USUARIO,
+    POS_CONECTADO_SEG,
+    TTL_CODIGO_SEG,
+    BuzonEscaner,
+    buzon_escaner,
+)
+from src.infrastructure.database.connection import get_db
+from src.infrastructure.database.models import Base, UsuarioModel
+from src.main import app
+
+
+class RelojFalso:
+    def __init__(self) -> None:
+        self.ahora = 1000.0
+
+    def __call__(self) -> float:
+        return self.ahora
+
+
+# ─── Buzon ───
+
+
+def test_buzon_entrega_solo_lo_publicado_despues_del_punto_de_partida() -> None:
+    buzon = BuzonEscaner(RelojFalso())
+    buzon.publicar("ana", "7702189060204")  # escaneo viejo, antes de abrir el POS
+
+    inicio, vacio = buzon.leer("ana", None)
+    assert vacio == []
+
+    buzon.publicar("ana", "7701000000011")
+    ultimo, nuevos = buzon.leer("ana", inicio)
+    assert [c.codigo for c in nuevos] == ["7701000000011"]
+
+    # Con el id al dia no se repite nada.
+    assert buzon.leer("ana", ultimo) == (ultimo, [])
+
+
+def test_buzon_separa_a_cada_usuario() -> None:
+    buzon = BuzonEscaner(RelojFalso())
+    inicio_a, _ = buzon.leer("ana", None)
+    inicio_b, _ = buzon.leer("beto", None)
+
+    buzon.publicar("ana", "7702189060204")
+
+    assert [c.codigo for c in buzon.leer("ana", inicio_a)[1]] == ["7702189060204"]
+    assert buzon.leer("beto", inicio_b)[1] == []
+
+
+def test_buzon_descarta_codigos_caducados() -> None:
+    reloj = RelojFalso()
+    buzon = BuzonEscaner(reloj)
+    inicio, _ = buzon.leer("ana", None)
+    buzon.publicar("ana", "7702189060204")
+
+    reloj.ahora += TTL_CODIGO_SEG + 1
+
+    assert buzon.leer("ana", inicio)[1] == []
+
+
+def test_buzon_limita_la_cola_por_usuario() -> None:
+    buzon = BuzonEscaner(RelojFalso())
+    inicio, _ = buzon.leer("ana", None)
+    for i in range(MAX_POR_USUARIO + 20):
+        buzon.publicar("ana", f"77000{i:08d}")
+
+    _, nuevos = buzon.leer("ana", inicio)
+
+    assert len(nuevos) == MAX_POR_USUARIO
+    assert nuevos[-1].codigo == f"77000{MAX_POR_USUARIO + 19:08d}"
+
+
+def test_buzon_sabe_si_hay_un_pos_escuchando() -> None:
+    reloj = RelojFalso()
+    buzon = BuzonEscaner(reloj)
+    assert buzon.pos_conectado("ana") is False
+
+    buzon.leer("ana", None)
+    assert buzon.pos_conectado("ana") is True
+
+    reloj.ahora += POS_CONECTADO_SEG + 1
+    assert buzon.pos_conectado("ana") is False
+
+
+# ─── API ───
+
+
+@pytest.fixture()
+def escaner_client() -> Generator[tuple[TestClient, dict[str, str], dict[str, str]], None, None]:
+    import os
+
+    os.environ["APP_ENV"] = "test"
+    os.environ["JWT_SECRET_KEY"] = "test-jwt-secret-key-with-32-bytes-minimum"
+
+    from src.auth.security import create_access_token
+
+    engine = create_engine(
+        "sqlite+pysqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool,
+    )
+    session_local = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = session_local()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    token_v, _ = create_access_token(username="vendedor_esc", role="vendedor")
+    token_a, _ = create_access_token(username="admin_esc", role="admin")
+    with session_local() as seed:
+        seed.add_all([
+            UsuarioModel(username="vendedor_esc", password_hash="x", rol="vendedor"),
+            UsuarioModel(username="admin_esc", password_hash="x", rol="admin"),
+        ])
+        seed.commit()
+
+    buzon_escaner._codigos.clear()
+    buzon_escaner._ultimo_sondeo.clear()
+    with TestClient(app) as client:
+        yield client, {"Authorization": f"Bearer {token_v}"}, {"Authorization": f"Bearer {token_a}"}
+
+    app.dependency_overrides.clear()
+    del os.environ["APP_ENV"]
+    del os.environ["JWT_SECRET_KEY"]
+
+
+def test_api_el_celular_publica_y_el_pos_recibe(escaner_client) -> None:
+    client, vendedor, _ = escaner_client
+
+    inicio = client.get("/api/escaner/codigos", headers=vendedor).json()
+    assert inicio["codigos"] == []
+
+    publicado = client.post("/api/escaner/codigos", json={"codigo": "7702189060204"}, headers=vendedor)
+    assert publicado.status_code == 201
+    assert publicado.json()["pos_conectado"] is True  # el POS ya consulto
+
+    recibido = client.get("/api/escaner/codigos", params={"desde_id": inicio["ultimo_id"]}, headers=vendedor).json()
+    assert [c["codigo"] for c in recibido["codigos"]] == ["7702189060204"]
+
+    repetido = client.get("/api/escaner/codigos", params={"desde_id": recibido["ultimo_id"]}, headers=vendedor).json()
+    assert repetido["codigos"] == []
+
+
+def test_api_estado_indica_si_hay_un_pos_abierto(escaner_client) -> None:
+    client, vendedor, _ = escaner_client
+
+    assert client.get("/api/escaner/estado", headers=vendedor).json() == {"pos_conectado": False}
+
+    client.get("/api/escaner/codigos", headers=vendedor)  # el POS empieza a escuchar
+
+    assert client.get("/api/escaner/estado", headers=vendedor).json() == {"pos_conectado": True}
+
+
+@pytest.mark.parametrize("codigo", ["123", "", "77 02", "77;DROP", "x" * 65])
+def test_api_rechaza_codigos_invalidos(escaner_client, codigo: str) -> None:
+    client, vendedor, _ = escaner_client
+
+    respuesta = client.post("/api/escaner/codigos", json={"codigo": codigo}, headers=vendedor)
+
+    assert respuesta.status_code == 422
+
+
+def test_api_exige_sesion_y_rol_de_vendedor(escaner_client) -> None:
+    client, _, admin = escaner_client
+
+    assert client.post("/api/escaner/codigos", json={"codigo": "7702189060204"}).status_code == 401
+    assert client.get("/api/escaner/codigos").status_code == 401
+    assert client.post("/api/escaner/codigos", json={"codigo": "7702189060204"}, headers=admin).status_code == 403
