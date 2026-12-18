@@ -111,8 +111,10 @@ class ResumenTurnoResponse(BaseModel):
     descuentos: float = 0.0  # descuentos manuales y por puntos dados en ventas vigentes
     devoluciones: int = 0
     devuelto_en_dinero: float = 0.0
-    abonos: int = 0
+    abonos: int = 0  # abonos de clientes (fiado de la tienda y cartera)
     abonos_total: float = 0.0
+    ingresos_caja: int = 0  # abonos libres a la caja (no son de un cliente ni una venta)
+    ingresos_caja_total: float = 0.0  # de todos los medios de pago
     gastos: int = 0
     gastos_total: float = 0.0  # de todos los medios de pago
     compras: int = 0

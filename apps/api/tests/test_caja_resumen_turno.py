@@ -6,7 +6,14 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from src.infrastructure.database.models import CierreCajaModel, ClienteFiadoTiendaModel, GastoModel, ProductoModel, ProveedorModel
+from src.infrastructure.database.models import (
+    CierreCajaModel,
+    ClienteFiadoTiendaModel,
+    GastoModel,
+    IngresoCajaModel,
+    ProductoModel,
+    ProveedorModel,
+)
 from tests.test_auth_api import _login_token, auth_client  # noqa: F401  (fixture)
 
 ADMIN = {"autorizador_usuario": "angelly_admin", "autorizador_password": "cambiame123"}
@@ -36,8 +43,25 @@ def test_un_turno_vacio_tiene_todas_las_cifras_en_cero(auth_client) -> None:
 
     assert resumen == {
         "ventas": 0, "vendido": 0.0, "ventas_a_credito": 0.0, "ventas_anuladas": 0, "descuentos": 0.0, "devoluciones": 0, "devuelto_en_dinero": 0.0,
-        "abonos": 0, "abonos_total": 0.0, "gastos": 0, "gastos_total": 0.0, "compras": 0, "compras_total": 0.0,
+        "abonos": 0, "abonos_total": 0.0, "ingresos_caja": 0, "ingresos_caja_total": 0.0,
+        "gastos": 0, "gastos_total": 0.0, "compras": 0, "compras_total": 0.0,
     }
+
+
+def test_el_resumen_cuenta_los_abonos_libres_a_caja_sin_mezclarlos_con_los_de_clientes(auth_client) -> None:
+    client, sf = auth_client
+    caja_id = _caja_id(sf)
+    for monto, medio in ((2000, "efectivo"), (500, "transferencia")):
+        creado = client.post("/api/caja/ingresos", headers=_h(client), json={"monto": monto, "medio_pago": medio, "descripcion": "sencillo"})
+        assert creado.status_code == 201, creado.text
+    with sf() as db:  # un abono libre anulado no cuenta
+        db.add(IngresoCajaModel(monto=9999, medio_pago="efectivo", registrado_por="vendedor1", caja_id=caja_id, anulado=True))
+        db.commit()
+
+    resumen = client.get(f"/api/caja/{caja_id}/resumen", headers=_h(client)).json()
+
+    assert (resumen["ingresos_caja"], resumen["ingresos_caja_total"]) == (2, 2500.0)
+    assert (resumen["abonos"], resumen["abonos_total"]) == (0, 0.0)  # no son abonos de clientes
 
 
 def test_el_resumen_cuenta_cada_cosa_del_turno(auth_client) -> None:

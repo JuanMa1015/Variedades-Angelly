@@ -1,4 +1,4 @@
-import { marcarReintentando } from './conexionEstado';
+import { iniciarReintento } from './conexionEstado';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
@@ -170,12 +170,13 @@ const performRequest = async (endpoint, options) => {
   const MAX_RETRIES = isGet ? GET_MAX_RETRIES : 0;
   let lastError = null;
   let lastResponse = null;
+  let liberarAviso = null; // este pedido cuenta para el aviso de "servidor lento" solo mientras reintenta
 
   try {
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       if (attempt > 0) {
         if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-        marcarReintentando(true);
+        liberarAviso ??= iniciarReintento();
         await sleep(2000 * attempt);
       }
 
@@ -218,7 +219,7 @@ const performRequest = async (endpoint, options) => {
       }
     }
   } finally {
-    marcarReintentando(false);
+    liberarAviso?.();
   }
 
   throw lastError || new ApiError('No se pudo conectar con el servidor', lastResponse?.status || 0, null);

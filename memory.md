@@ -224,7 +224,13 @@ Efectos:
 - **Celular como lector (gratis, sin límite)**: el celular abre `/escaner` (Chrome Android,
   `BarcodeDetector` nativo), inicia sesión con el **mismo usuario** del POS y publica cada
   código en `POST /api/escaner/codigos`; el POS (`useEscanerRemoto`) consulta
-  `GET /api/escaner/codigos?desde_id=` cada segundo y lo trata como un escaneo normal.
+  `GET /api/escaner/codigos?desde_id=` y lo trata como un escaneo normal: **cada segundo
+  mientras el celular está en uso** (la respuesta trae `celular_activo`, que sube cuando la
+  página del celular consulta `/estado` o publica) y **cada 5 s el resto del tiempo** (cada
+  consulta revalida al usuario en la base, y a 1 s mantenía Neon despierto sin necesidad).
+  Los ids del buzón empiezan en la **hora en ms** del arranque, para que tras reiniciar el
+  servidor sigan por encima de lo que recuerda un POS abierto (con un contador en 0 el POS
+  ignoraba los códigos nuevos).
   `GET /api/escaner/estado` le dice al celular si hay un POS escuchando. Roles: vendedor (y
   superadmin). **El buzón es en memoria** (`services/escaner.py`, caduca en 2 min, máx. 100
   por usuario, sin tabla ni migración): vale mientras el backend corra con **un solo proceso**
@@ -975,3 +981,11 @@ apps\api\.venv\Scripts\python.exe -m alembic -c apps\api\alembic.ini upgrade hea
 - **Imágenes**: `upload.py::almacenamiento_de_imagenes` ahora también considera **no permanente** el disco local cuando `DATABASE_URL` apunta a una base remota (`base_de_datos_remota()`: no SQLite, no localhost/IP privada/host de Docker sin punto). En ese caso, sin `BLOB_READ_WRITE_TOKEN` la subida responde 503 con un mensaje claro y `/health` marca `degraded`, en vez de guardar `/uploads/...` en el disco de un solo PC y dejarlo roto en la base compartida. `IMAGENES_DISCO_LOCAL=true` fuerza el disco. **Configuración requerida**: poner `BLOB_READ_WRITE_TOKEN` (Vercel → Storage) en el `.env` del PC de desarrollo.
 - Las rutas `/uploads/...` que ya existen en la base (productos subidos antes) siguen rotas en los demás equipos: hay que migrarlas a Blob (script aparte, requiere permiso: modifica datos de producción) o volver a subirlas.
 - **Página congelada (sin barra ni scroll hasta recargar)**: cada cuadro (`Modal`) guardaba y restauraba `body.overflow` por su cuenta; si dos cuadros se solapaban y se cerraban en cierto orden, el último restauraba `hidden` y la página quedaba bloqueada. Ahora `utils/bloqueoScroll.js` lleva un contador (se desbloquea solo al liberar todos) y lo usan `Modal` y el menú móvil de `MainLayout`.
+
+## 45. Correcciones: aviso de servidor lento, resumen de caja y abonos libres
+
+- **Aviso «servidor tardando»** (pi/conexionEstado.js): ahora es un **contador** (iniciarReintento() devuelve la función que lo libera). Antes era un booleano y una lectura que terminaba bien apagaba el aviso de otra que seguía reintentando.
+- **Resumen del turno** (GET /api/caja/{id}/resumen): suma ingresos_caja e ingresos_caja_total (abonos libres a la caja, aparte de los abonos de clientes). El efectivo esperado ya los contaba; el resumen no. El reporte impreso rotula `monto_ventas_efectivo` como «Efectivo cobrado (ventas y abonos)» porque incluye los abonos libres (el nombre de la columna es histórico).
+- **Abono libre y cierre a la vez**: `POST /api/caja/ingresos` bloquea el turno abierto (`FOR UPDATE`) igual que el cierre; si el cierre gana, el abono recibe 409 en vez de quedar en un turno ya calculado.
+- **Descuadre** (`esperado_vs_real`) se guarda redondeado a 2 decimales (antes podía quedar `0.29999999999563443`).
+- Pendiente: la venta (`exigir_caja_abierta`) tampoco bloquea el turno frente a un cierre simultáneo; idempotencia en abono libre y Mamita.

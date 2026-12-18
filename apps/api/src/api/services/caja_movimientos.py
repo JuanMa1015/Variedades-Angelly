@@ -82,9 +82,9 @@ def _abonos(db: Session, caja: CierreCajaModel, hasta: datetime) -> list[Movimie
                 fecha=a.fecha,
                 descripcion=f"Abono · {nombres.get(a.cliente_id, 'cliente')}",
                 metodo_pago=a.metodo_pago,
-                monto=0.0 if getattr(a, "anulado", False) else float(a.monto),
-                total=float(a.monto) if getattr(a, "anulado", False) else None,
-                anulada=bool(getattr(a, "anulado", False)),
+                monto=0.0 if a.anulado else float(a.monto),
+                total=float(a.monto) if a.anulado else None,
+                anulada=bool(a.anulado),
             )
             for a in abonos
         )
@@ -195,7 +195,7 @@ def resumen_de_turno(db: Session, caja: CierreCajaModel) -> ResumenTurnoResponse
         ),
     ).one()
 
-    abonos = abonos_total = 0.0
+    abonos, abonos_total = 0, 0.0
     for modelo in (AbonoTiendaModel, AbonoCarteraModel):
         consulta = select(func.count(modelo.id), func.coalesce(func.sum(modelo.monto), 0.0)).where(_del_turno(modelo, caja, hasta), modelo.anulado.is_(False))
         if modelo is AbonoCarteraModel:
@@ -203,6 +203,13 @@ def resumen_de_turno(db: Session, caja: CierreCajaModel) -> ResumenTurnoResponse
         cantidad, monto = db.execute(consulta).one()
         abonos += int(cantidad or 0)
         abonos_total += float(monto or 0)
+
+    # Abonos libres a la caja: suman al efectivo esperado igual que un cobro, asi que el resumen los cuenta aparte.
+    ingresos, ingresos_total = db.execute(
+        select(func.count(IngresoCajaModel.id), func.coalesce(func.sum(IngresoCajaModel.monto), 0.0)).where(
+            IngresoCajaModel.caja_id == caja.id, IngresoCajaModel.anulado.is_(False),
+        ),
+    ).one()
 
     gastos, gastos_total = db.execute(
         select(func.count(GastoModel.id), func.coalesce(func.sum(GastoModel.monto), 0.0)).where(_del_turno(GastoModel, caja, hasta), GastoModel.anulado.is_(False)),
@@ -221,8 +228,10 @@ def resumen_de_turno(db: Session, caja: CierreCajaModel) -> ResumenTurnoResponse
         descuentos=round(float(descuentos or 0), 2),
         devoluciones=int(devoluciones or 0),
         devuelto_en_dinero=round(float(devuelto or 0), 2),
-        abonos=int(abonos),
+        abonos=abonos,
         abonos_total=round(abonos_total, 2),
+        ingresos_caja=int(ingresos or 0),
+        ingresos_caja_total=round(float(ingresos_total or 0), 2),
         gastos=int(gastos or 0),
         gastos_total=round(float(gastos_total or 0), 2),
         compras=int(compras or 0),

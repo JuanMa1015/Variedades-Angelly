@@ -79,6 +79,28 @@ describe('httpClient servidor dormido', () => {
     expect(estaReintentando()).toBe(false);
   });
 
+  it('una lectura que termina bien no apaga el aviso de otra que sigue reintentando', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      if (String(url).includes('/lenta')) {
+        return Promise.resolve(jsonResponse(fetchMock.mock.calls.filter(([u]) => String(u).includes('/lenta')).length < 3 ? 503 : 200, { ok: 'lenta' }));
+      }
+      return Promise.resolve(jsonResponse(200, { ok: 'rapida' }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const lenta = apiGet('/api/concurrencia/lenta', { skipCache: true });
+    await vi.advanceTimersByTimeAsync(0); // la lenta recibio 503 y espera para reintentar
+    expect(estaReintentando()).toBe(true);
+
+    await apiGet('/api/concurrencia/rapida', { skipCache: true }); // termina bien mientras la otra reintenta
+    expect(estaReintentando()).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(2000 + 4000);
+    await expect(lenta).resolves.toEqual({ ok: 'lenta' });
+    expect(estaReintentando()).toBe(false);
+  });
+
   it('una lectura colgada se corta a los 20 s y se reintenta', async () => {
     vi.useFakeTimers();
     const fetchMock = vi

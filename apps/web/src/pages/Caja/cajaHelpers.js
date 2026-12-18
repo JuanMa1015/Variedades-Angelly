@@ -30,6 +30,7 @@ export const lineasDelResumen = (resumen) => {
   if (resumen.ventas_anuladas > 0) lineas.push({ clave: 'anuladas', texto: `${plural(resumen.ventas_anuladas, 'venta anulada', 'ventas anuladas')}` });
   if (resumen.devoluciones > 0) lineas.push({ clave: 'devoluciones', texto: `${plural(resumen.devoluciones, 'devolución', 'devoluciones')}: ${formatMoney(resumen.devuelto_en_dinero)} devueltos en dinero` });
   if (resumen.abonos > 0) lineas.push({ clave: 'abonos', texto: `${plural(resumen.abonos, 'abono', 'abonos')} de clientes: ${formatMoney(resumen.abonos_total)}` });
+  if (resumen.ingresos_caja > 0) lineas.push({ clave: 'ingresos_caja', texto: `${plural(resumen.ingresos_caja, 'abono a caja', 'abonos a caja')}: ${formatMoney(resumen.ingresos_caja_total)}` });
   if (resumen.gastos > 0) lineas.push({ clave: 'gastos', texto: `${plural(resumen.gastos, 'gasto', 'gastos')}: ${formatMoney(resumen.gastos_total)}` });
   if (resumen.compras > 0) lineas.push({ clave: 'compras', texto: `${plural(resumen.compras, 'factura de compra', 'facturas de compra')}: ${formatMoney(resumen.compras_total)}` });
   return lineas;
@@ -100,7 +101,7 @@ export const buildCierreHtml = (caja, { site, resumen = null }) => {
   const esperado = sinBase(caja.saldo_esperado, caja);
   const contado = sinBase(caja.monto_cierre, caja);
   const lineas = [
-    fila('Ventas en efectivo:', formatMoney(caja.monto_ventas_efectivo)),
+    fila('Efectivo cobrado (ventas y abonos):', formatMoney(caja.monto_ventas_efectivo)),
     fila('Gastos y compras en efectivo:', `-${formatMoney(caja.monto_gastos)}`),
     esperado != null ? fila('Efectivo esperado:', formatMoney(esperado), true) : '',
     contado != null ? fila('Efectivo contado:', formatMoney(contado), true) : '',

@@ -32,6 +32,8 @@ class CodigoItem(BaseModel):
 class CodigosPendientesResponse(BaseModel):
     ultimo_id: int
     codigos: list[CodigoItem]
+    # True si el celular esta en uso: el POS consulta cada segundo; si no, espacia las consultas.
+    celular_activo: bool = False
 
 
 class EstadoEscanerResponse(BaseModel):
@@ -55,10 +57,15 @@ def leer_codigos(
 ) -> CodigosPendientesResponse:
     """El POS del PC recoge los codigos nuevos (sin `desde_id` solo fija el punto de partida)."""
     ultimo_id, nuevos = buzon_escaner.leer(user.username, desde_id)
-    return CodigosPendientesResponse(ultimo_id=ultimo_id, codigos=[CodigoItem(id=c.id, codigo=c.codigo) for c in nuevos])
+    return CodigosPendientesResponse(
+        ultimo_id=ultimo_id,
+        codigos=[CodigoItem(id=c.id, codigo=c.codigo) for c in nuevos],
+        celular_activo=buzon_escaner.celular_activo(user.username),
+    )
 
 
 @router.get("/estado", response_model=EstadoEscanerResponse)
 def estado_escaner(user: AuthenticatedUser = Depends(_puede_vender)) -> EstadoEscanerResponse:
-    """El celular pregunta si hay un POS abierto escuchando (no cuenta como consulta del POS)."""
+    """El celular pregunta si hay un POS abierto escuchando (no cuenta como consulta del POS, pero marca el celular en uso)."""
+    buzon_escaner.marcar_celular(user.username)
     return EstadoEscanerResponse(pos_conectado=buzon_escaner.pos_conectado(user.username))
