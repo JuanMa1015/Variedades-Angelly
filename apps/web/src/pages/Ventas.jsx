@@ -29,6 +29,7 @@ import { useProductosFaltantes } from './Ventas/useProductosFaltantes';
 import { useStoredState } from './Ventas/useStoredState';
 import { claveParaCobro, olvidarClaveCobro } from './Ventas/claveCobro';
 import { usePosPreferences } from './Ventas/usePosPreferences';
+import { useCapturaEscaner } from './Ventas/useCapturaEscaner';
 import { useVentasShortcuts } from './Ventas/useVentasShortcuts';
 import {
   CATALOGO_ENDPOINT,
@@ -499,6 +500,12 @@ const Ventas = () => {
       if (!ventaCompletada && cartItems.length > 0 && !submittingVenta) void handleSubmitVenta();
     },
     onEscape: () => setProductSearch(''),
+  });
+
+  // El escaneo entra aunque el cursor no este en la barra (con la caja abierta y sin comprobante en pantalla).
+  useCapturaEscaner({
+    enabled: data.cajaAbierta !== false && !ventaCompletada && !isNewClientOpen && !isLoyaltyModalOpen,
+    onScan: (codigo) => { void handleScanCode(codigo); },
   });
 
   return (
