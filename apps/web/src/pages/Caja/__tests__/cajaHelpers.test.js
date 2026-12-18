@@ -91,6 +91,14 @@ describe('lineasDelResumen', () => {
     expect(textos.some((t) => /^2 gastos:/.test(t))).toBe(true);
     expect(textos.some((t) => /abono|compra|Descuentos|crédito/.test(t))).toBe(false);
   });
+
+  it('cuenta los abonos libres a caja aparte de los abonos de clientes', () => {
+    const textos = lineasDelResumen({ ...base, abonos: 1, abonos_total: 500, ingresos_caja: 2, ingresos_caja_total: 2500 }).map((l) => l.texto);
+
+    expect(textos.some((t) => /^1 abono de clientes:/.test(t))).toBe(true);
+    expect(textos.some((t) => /^2 abonos a caja:/.test(t))).toBe(true);
+    expect(lineasDelResumen({ ...base, ingresos_caja: 1, ingresos_caja_total: 100 }).map((l) => l.texto)[1]).toMatch(/^1 abono a caja:/);
+  });
 });
 
 describe('montoInicialListo', () => {

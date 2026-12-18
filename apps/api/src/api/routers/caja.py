@@ -25,7 +25,6 @@ from src.api.schemas.caja import (
     MovimientoCajaResponse,
     ResumenTurnoResponse,
 )
-from src.api.services.venta_reglas import caja_abierta_id
 from src.infrastructure.database.connection import get_db
 from src.infrastructure.database.models import (
     CierreCajaModel,
@@ -73,7 +72,7 @@ def _to_cierre_caja_response(
         efectivo_a_entregar=round(saldo_esperado - monto_inicial, 2),
         esta_abierta=esta_abierta,
         descuadre=cierre.esperado_vs_real if cierre.esperado_vs_real is not None
-                  else (float(cierre.monto_cierre) - saldo_esperado if cierre.monto_cierre is not None else None),
+                  else (round(float(cierre.monto_cierre) - saldo_esperado, 2) if cierre.monto_cierre is not None else None),
         observaciones=cierre.observaciones,
     )
 
@@ -170,7 +169,11 @@ def caja_ingreso(
 
     No es una venta ni toca el stock: suma al efectivo esperado si es efectivo y a transferencias o tarjeta si no.
     """
-    caja_id = caja_abierta_id(db)
+    # Bloquea el turno como lo hace el cierre: si el cierre corre a la vez, este abono espera y, al ver la caja ya
+    # cerrada, se rechaza en vez de quedar guardado en un turno cuyos totales ya se calcularon sin el.
+    caja_id = db.execute(
+        select(CierreCajaModel.id).where(CierreCajaModel.fecha_cierre.is_(None)).order_by(CierreCajaModel.id.desc()).limit(1).with_for_update(),
+    ).scalar_one_or_none()
     if caja_id is None:
         raise HTTPException(status_code=409, detail="No hay una caja abierta. Debes abrirla antes de registrar un abono.")
 
@@ -238,7 +241,7 @@ def caja_cierre(
     caja.cerrado_por = current_user.username
     caja.estado = "cerrada"
     saldo_esperado = efectivo_esperado(caja.monto_inicial, caja.monto_ventas_efectivo, caja.monto_gastos)
-    caja.esperado_vs_real = float(payload.monto_cierre) - saldo_esperado
+    caja.esperado_vs_real = round(float(payload.monto_cierre) - saldo_esperado, 2)  # sin ruido de decimales (0.2999999...)
 
     db.commit()
     db.refresh(caja)
@@ -335,9 +338,9 @@ def caja_actualizar(
         setattr(caja, key, value)
     if caja.monto_cierre is not None and ("monto_inicial" in update_data or "monto_cierre" in update_data):
         # El descuadre guardado debe seguir al monto corregido, no quedarse con el del cierre original.
-        caja.esperado_vs_real = float(caja.monto_cierre) - efectivo_esperado(
+        caja.esperado_vs_real = round(float(caja.monto_cierre) - efectivo_esperado(
             caja.monto_inicial, caja.monto_ventas_efectivo, caja.monto_gastos,
-        )
+        ), 2)
 
     db.commit()
     db.refresh(caja)

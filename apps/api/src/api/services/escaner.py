@@ -16,7 +16,21 @@ from threading import Lock
 
 TTL_CODIGO_SEG = 120  # un codigo que el POS no recogio en dos minutos ya no sirve
 MAX_POR_USUARIO = 100
-POS_CONECTADO_SEG = 5  # el POS consulta cada segundo: sin consultas en 5 s, no hay POS escuchando
+# El POS consulta cada segundo mientras el celular esta en uso y cada ~5 s el resto del tiempo:
+# sin consultas en 15 s no hay POS escuchando.
+POS_CONECTADO_SEG = 15
+# La pagina del celular pregunta el estado cada ~3 s y publica al leer: sin senales en 30 s el celular no esta en uso.
+CELULAR_ACTIVO_SEG = 30
+
+
+def _id_inicial() -> int:
+    """Primer id del buzon: la hora en milisegundos.
+
+    Un contador que empezara en 0 se reiniciaria con el servidor (despliegue, reinicio) y los codigos nuevos
+    quedarian con un id menor que el que recuerda el POS abierto, que los ignoraria en silencio.
+    Con la hora, un proceso nuevo siempre numera por encima del anterior.
+    """
+    return int(time.time() * 1000)
 
 
 @dataclass(frozen=True)
@@ -27,12 +41,13 @@ class CodigoEscaneado:
 
 
 class BuzonEscaner:
-    def __init__(self, reloj: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, reloj: Callable[[], float] = time.monotonic, id_inicial: int | None = None) -> None:
         self._reloj = reloj
         self._lock = Lock()
-        self._contador = 0
+        self._contador = _id_inicial() if id_inicial is None else id_inicial
         self._codigos: dict[str, deque[CodigoEscaneado]] = {}
         self._ultimo_sondeo: dict[str, float] = {}
+        self._ultimo_celular: dict[str, float] = {}
 
     def _purgar(self, usuario: str) -> None:
         cola = self._codigos.get(usuario)
@@ -43,8 +58,9 @@ class BuzonEscaner:
     def publicar(self, usuario: str, codigo: str) -> int:
         """Guarda un codigo escaneado y devuelve su id."""
         with self._lock:
+            self._ultimo_celular[usuario] = self._reloj()
             self._contador += 1
-            cola = self._codigos.setdefault(usuario, deque(maxlen=MAX_POR_USUARIO))
+            cola =self._codigos.setdefault(usuario, deque(maxlen=MAX_POR_USUARIO))
             self._purgar(usuario)
             cola.append(CodigoEscaneado(self._contador, codigo, self._reloj()))
             return self._contador
@@ -67,6 +83,17 @@ class BuzonEscaner:
         with self._lock:
             visto = self._ultimo_sondeo.get(usuario)
             return visto is not None and self._reloj() - visto <= POS_CONECTADO_SEG
+
+    def marcar_celular(self, usuario: str) -> None:
+        """La pagina del celular esta abierta (pregunta el estado cada pocos segundos)."""
+        with self._lock:
+            self._ultimo_celular[usuario] = self._reloj()
+
+    def celular_activo(self, usuario: str) -> bool:
+        """Si el celular esta en uso, el POS consulta cada segundo; si no, mucho mas despacio (ahorra servidor y base)."""
+        with self._lock:
+            visto = self._ultimo_celular.get(usuario)
+            return visto is not None and self._reloj() - visto <= CELULAR_ACTIVO_SEG
 
 
 buzon_escaner = BuzonEscaner()

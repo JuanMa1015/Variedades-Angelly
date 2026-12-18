@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Generator
 
 import pytest
@@ -11,6 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.api.services.escaner import (
+    CELULAR_ACTIVO_SEG,
     MAX_POR_USUARIO,
     POS_CONECTADO_SEG,
     TTL_CODIGO_SEG,
@@ -94,6 +96,38 @@ def test_buzon_sabe_si_hay_un_pos_escuchando() -> None:
     assert buzon.pos_conectado("ana") is False
 
 
+def test_buzon_reiniciado_numera_por_encima_del_anterior_y_el_pos_no_pierde_codigos() -> None:
+    """El bug: el contador volvia a 0 al reiniciar el servidor y el POS (que recordaba un id alto) ignoraba lo nuevo."""
+    reloj = RelojFalso()
+    hace_un_minuto = int(time.time() * 1000) - 60_000  # el proceso anterior arranco antes del reinicio
+    antes = BuzonEscaner(reloj, id_inicial=hace_un_minuto)
+    antes.publicar("ana", "7702189060204")
+    id_que_recuerda_el_pos, _ = antes.leer("ana", None)
+
+    # El servidor se reinicia: buzon nuevo (con el id inicial por defecto, basado en la hora).
+    despues = BuzonEscaner(reloj)
+    despues.publicar("ana", "7701000000011")
+    _, nuevos = despues.leer("ana", id_que_recuerda_el_pos)
+
+    assert [c.codigo for c in nuevos] == ["7701000000011"]
+
+
+def test_buzon_distingue_si_el_celular_esta_en_uso() -> None:
+    reloj = RelojFalso()
+    buzon = BuzonEscaner(reloj)
+    assert buzon.celular_activo("ana") is False
+
+    buzon.marcar_celular("ana")
+    assert buzon.celular_activo("ana") is True
+    assert buzon.celular_activo("beto") is False
+
+    reloj.ahora += CELULAR_ACTIVO_SEG + 1
+    assert buzon.celular_activo("ana") is False
+
+    buzon.publicar("ana", "7702189060204")  # publicar tambien cuenta como celular en uso
+    assert buzon.celular_activo("ana") is True
+
+
 # ─── API ───
 
 
@@ -132,6 +166,7 @@ def escaner_client() -> Generator[tuple[TestClient, dict[str, str], dict[str, st
 
     buzon_escaner._codigos.clear()
     buzon_escaner._ultimo_sondeo.clear()
+    buzon_escaner._ultimo_celular.clear()
     with TestClient(app) as client:
         yield client, {"Authorization": f"Bearer {token_v}"}, {"Authorization": f"Bearer {token_a}"}
 
@@ -165,6 +200,16 @@ def test_api_estado_indica_si_hay_un_pos_abierto(escaner_client) -> None:
     client.get("/api/escaner/codigos", headers=vendedor)  # el POS empieza a escuchar
 
     assert client.get("/api/escaner/estado", headers=vendedor).json() == {"pos_conectado": True}
+
+
+def test_api_el_pos_sabe_si_el_celular_esta_en_uso(escaner_client) -> None:
+    client, vendedor, _ = escaner_client
+
+    assert client.get("/api/escaner/codigos", headers=vendedor).json()["celular_activo"] is False
+
+    client.get("/api/escaner/estado", headers=vendedor)  # la pagina del celular esta abierta
+
+    assert client.get("/api/escaner/codigos", headers=vendedor).json()["celular_activo"] is True
 
 
 @pytest.mark.parametrize("codigo", ["123", "", "77 02", "77;DROP", "x" * 65])
