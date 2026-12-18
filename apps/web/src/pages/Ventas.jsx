@@ -11,6 +11,7 @@ import HistorialStockModal from './Inventario/HistorialStockModal';
 import { useAccionesProducto } from './Inventario/useAccionesProducto';
 import AbonoCajaModal from './Ventas/AbonoCajaModal';
 import MamitaModal from './Ventas/MamitaModal';
+import { pitar } from './Ventas/scanSound';
 import ProductSelectionView from './Ventas/ProductSelectionView';
 import CartPanel from './Ventas/CartPanel';
 import SaleReceiptPanel from './Ventas/SaleReceiptPanel';
@@ -28,6 +29,7 @@ import { useProductosFaltantes } from './Ventas/useProductosFaltantes';
 import { useStoredState } from './Ventas/useStoredState';
 import { claveParaCobro, olvidarClaveCobro } from './Ventas/claveCobro';
 import { usePosPreferences } from './Ventas/usePosPreferences';
+import { useCapturaEscaner } from './Ventas/useCapturaEscaner';
 import { useVentasShortcuts } from './Ventas/useVentasShortcuts';
 import {
   CATALOGO_ENDPOINT,
@@ -275,18 +277,22 @@ const Ventas = () => {
       producto = looksLikeBarcode(code) ? await findProductByCode(code) : (productosFiltrados.length === 1 ? productosFiltrados[0] : null);
     } catch (err) {
       setError(err.message || 'No se pudo buscar el código de barras');
+      pitar(false);
       return false;
     }
 
     if (!producto) {
       if (looksLikeBarcode(code)) setError(`No existe un producto con el código ${code}`);
+      pitar(false);
       return false;
     }
     if (Number(producto.stock_actual || 0) <= 0) {
       setError(`"${producto.nombre}" no tiene stock disponible`);
+      pitar(false);
       return false;
     }
     handleQuickAddProducto(producto.id, producto);
+    pitar(true);
     return true;
   };
 
@@ -494,6 +500,12 @@ const Ventas = () => {
       if (!ventaCompletada && cartItems.length > 0 && !submittingVenta) void handleSubmitVenta();
     },
     onEscape: () => setProductSearch(''),
+  });
+
+  // El escaneo entra aunque el cursor no este en la barra (con la caja abierta y sin comprobante en pantalla).
+  useCapturaEscaner({
+    enabled: data.cajaAbierta !== false && !ventaCompletada && !isNewClientOpen && !isLoyaltyModalOpen,
+    onScan: (codigo) => { void handleScanCode(codigo); },
   });
 
   return (

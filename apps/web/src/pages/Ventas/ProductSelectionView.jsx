@@ -4,7 +4,7 @@ import { ScanBarcode, Search, X } from 'lucide-react';
 import Skeleton from '../../components/Skeleton';
 import ProductCard from './ProductCard';
 import QuickPickRow from './QuickPickRow';
-import { formatThousands } from './posHelpers';
+import { formatThousands, looksLikeBarcode } from './posHelpers';
 
 const EMPTY_SET = new Set();
 const GRID_CLASS = 'grid grid-cols-2 gap-3 pb-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5';
@@ -118,16 +118,19 @@ const ProductSelectionView = ({
   );
 
   // Al elegir un producto desde una busqueda, la busqueda se borra y el cursor vuelve a la barra: listo para el siguiente.
+  // En PC (puntero fino) la barra recupera el foco tras tocar una tarjeta: si no, el siguiente escaneo no llega a ningun campo.
   const handleAdd = (productoId, productoConocido) => {
     onAddItem(productoId, productoConocido);
-    if (!isSearching) return;
-    onSearchChange('');
-    searchInputRef?.current?.focus();
+    const esPc = globalThis.matchMedia?.('(pointer: fine)')?.matches;
+    if (isSearching) onSearchChange('');
+    if (isSearching || esPc) searchInputRef?.current?.focus();
   };
 
+  // Un codigo escaneado se borra de la barra aunque no se agregue (no existe, sin stock): el aviso ya lo nombra,
+  // y si quedara escrito, el siguiente escaneo se pegaria a este y saldria un codigo imposible.
   const handleSubmit = async (value) => {
     const added = await onScanCode?.(value);
-    if (added) onSearchChange('');
+    if (added || looksLikeBarcode(value)) onSearchChange('');
   };
 
   return (
