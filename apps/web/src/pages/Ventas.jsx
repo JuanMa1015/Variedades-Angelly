@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Heart, History, Wallet } from 'lucide-react';
+import { Heart, History, Smartphone, Wallet } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { apiGet, apiPost } from '../api/httpClient';
 import ErrorMessage from '../components/ErrorMessage';
@@ -30,6 +30,8 @@ import { useStoredState } from './Ventas/useStoredState';
 import { claveParaCobro, olvidarClaveCobro } from './Ventas/claveCobro';
 import { usePosPreferences } from './Ventas/usePosPreferences';
 import { useCapturaEscaner } from './Ventas/useCapturaEscaner';
+import { useEscanerRemoto } from './Ventas/useEscanerRemoto';
+import EscanerCelularModal from './Ventas/EscanerCelularModal';
 import { useVentasShortcuts } from './Ventas/useVentasShortcuts';
 import {
   CATALOGO_ENDPOINT,
@@ -79,6 +81,7 @@ const Ventas = () => {
   const [historialAbierto, setHistorialAbierto] = useState(false);
   const [abonosAbierto, setAbonosAbierto] = useState(false);
   const [mamitaAbierta, setMamitaAbierta] = useState(false);
+  const [escanerAbierto, setEscanerAbierto] = useState(false);
 
   // Los tres puntos de cada producto: editar, ajustar stock, historial y eliminar, sin salir de la venta.
   const esVendedor = user?.role === 'vendedor';
@@ -503,8 +506,14 @@ const Ventas = () => {
   });
 
   // El escaneo entra aunque el cursor no este en la barra (con la caja abierta y sin comprobante en pantalla).
+  const escaneoActivo = data.cajaAbierta !== false && !ventaCompletada && !isNewClientOpen && !isLoyaltyModalOpen;
   useCapturaEscaner({
-    enabled: data.cajaAbierta !== false && !ventaCompletada && !isNewClientOpen && !isLoyaltyModalOpen,
+    enabled: escaneoActivo,
+    onScan: (codigo) => { void handleScanCode(codigo); },
+  });
+  // Lo que el celular lee con su camara (pagina /escaner) entra por el mismo camino que un lector USB.
+  useEscanerRemoto({
+    enabled: esVendedor && escaneoActivo,
     onScan: (codigo) => { void handleScanCode(codigo); },
   });
 
@@ -517,6 +526,15 @@ const Ventas = () => {
       {data.cajaAbierta === false ? <CajaGate onOpened={() => data.reload()} /> : (
       <>
       <div className="flex justify-end gap-2">
+        {esVendedor && (
+          <button
+            type="button"
+            onClick={() => setEscanerAbierto(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50"
+          >
+            <Smartphone className="h-3.5 w-3.5" aria-hidden="true" /> Celular
+          </button>
+        )}
         {esVendedor && (
           <button
             type="button"
@@ -662,6 +680,7 @@ const Ventas = () => {
         onSubmit={handleCreateStoreClient}
         saving={creatingClient}
       />
+      {esVendedor && <EscanerCelularModal abierto={escanerAbierto} onClose={() => setEscanerAbierto(false)} />}
       {esVendedor && (
         <MamitaModal
           abierto={mamitaAbierta}
