@@ -544,6 +544,20 @@ describe('POS: flujo completo', () => {
     expect(await screen.findByText('"Agua Sabor" no tiene stock disponible')).toBeInTheDocument();
   });
 
+  it('un escaneo que no se agrega deja la barra vacia para que el siguiente no se pegue al anterior', async () => {
+    await renderPos();
+    const barra = screen.getByLabelText('Buscar producto o escanear código de barras');
+
+    fireEvent.change(barra, { target: { value: '770103' } });
+    fireEvent.keyDown(barra, { key: 'Enter' });
+    await screen.findByText('"Agua Sabor" no tiene stock disponible');
+    await waitFor(() => expect(barra).toHaveValue(''));
+
+    fireEvent.change(barra, { target: { value: '770101' } });
+    fireEvent.keyDown(barra, { key: 'Enter' });
+    await waitFor(() => expect(within(ticket()).getByText('Arroz Diana')).toBeInTheDocument());
+  });
+
   it('con la caja cerrada pide abrirla en la misma pantalla y luego deja vender', async () => {
     abrirCajaMock.mockResolvedValue({ id: 1 });
     await renderPos({ cajaAbierta: false });

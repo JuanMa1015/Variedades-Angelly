@@ -11,6 +11,7 @@ import HistorialStockModal from './Inventario/HistorialStockModal';
 import { useAccionesProducto } from './Inventario/useAccionesProducto';
 import AbonoCajaModal from './Ventas/AbonoCajaModal';
 import MamitaModal from './Ventas/MamitaModal';
+import { pitar } from './Ventas/scanSound';
 import ProductSelectionView from './Ventas/ProductSelectionView';
 import CartPanel from './Ventas/CartPanel';
 import SaleReceiptPanel from './Ventas/SaleReceiptPanel';
@@ -275,18 +276,22 @@ const Ventas = () => {
       producto = looksLikeBarcode(code) ? await findProductByCode(code) : (productosFiltrados.length === 1 ? productosFiltrados[0] : null);
     } catch (err) {
       setError(err.message || 'No se pudo buscar el código de barras');
+      pitar(false);
       return false;
     }
 
     if (!producto) {
       if (looksLikeBarcode(code)) setError(`No existe un producto con el código ${code}`);
+      pitar(false);
       return false;
     }
     if (Number(producto.stock_actual || 0) <= 0) {
       setError(`"${producto.nombre}" no tiene stock disponible`);
+      pitar(false);
       return false;
     }
     handleQuickAddProducto(producto.id, producto);
+    pitar(true);
     return true;
   };
 
