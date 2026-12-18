@@ -74,4 +74,18 @@ describe('Modal', () => {
     expect(document.body.style.overflow).toBe('auto');
     document.body.style.overflow = '';
   });
+
+  it('dos cuadros anidados que se cierran a la vez no dejan la pagina sin scroll', () => {
+    const anidados = (abiertos) => (
+      <Modal isOpen={abiertos} onClose={vi.fn()} title="Editar producto">
+        <Modal isOpen={abiertos} onClose={vi.fn()} title="Historial"><p>x</p></Modal>
+      </Modal>
+    );
+    const { rerender } = render(anidados(true));
+    expect(document.body.style.overflow).toBe('hidden');
+
+    rerender(anidados(false));
+
+    expect(document.body.style.overflow).toBe('');
+  });
 });

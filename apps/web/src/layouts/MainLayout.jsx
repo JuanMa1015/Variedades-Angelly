@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { PanelLeft, Shield } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import { useAuth } from '../auth/AuthContext';
+import { bloquearScroll } from '../utils/bloqueoScroll';
 
 const MODULE_LABELS = [
   { path: '/admin/admins', label: 'Gerencia · Admins' },
@@ -30,14 +31,8 @@ const MainLayout = () => {
   const currentModule = MODULE_LABELS.find((item) => location.pathname.startsWith(item.path))?.label ?? 'Panel';
 
   useEffect(() => {
-    if (isMobileOpen) {
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = '';
-      };
-    }
-    document.body.style.overflow = '';
-    return undefined;
+    if (!isMobileOpen) return undefined;
+    return bloquearScroll();
   }, [isMobileOpen]);
 
   return (

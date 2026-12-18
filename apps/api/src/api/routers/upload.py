@@ -10,10 +10,12 @@ y elimina metadatos (EXIF/GPS) antes de persistirla.
 from __future__ import annotations
 
 import io
+import ipaddress
 import logging
 import os
 import uuid
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
@@ -44,17 +46,39 @@ WEBP_QUALITY = 82
 
 
 
+def base_de_datos_remota() -> bool:
+    """True si ``DATABASE_URL`` apunta a una base fuera de este equipo (Neon, un servidor en la nube...).
+
+    SQLite, ``localhost``, una IP privada o el nombre de un servicio de Docker (host sin punto) cuentan como locales.
+    """
+    url = os.getenv("DATABASE_URL", "").strip()
+    if not url or url.startswith("sqlite"):
+        return False
+    host = (urlparse(url).hostname or "").lower()
+    if not host or "." not in host or host == "localhost" or host.endswith(".localhost"):
+        return False
+    try:
+        direccion = ipaddress.ip_address(host)
+    except ValueError:
+        return True  # nombre de dominio publico
+    return not (direccion.is_loopback or direccion.is_private)
+
+
 def almacenamiento_de_imagenes() -> dict[str, object]:
     """Donde se guardan las imagenes y si ese lugar conserva lo guardado.
 
     En un servidor con disco efimero (Render) lo que se guarda en ``/uploads`` se borra en cada despliegue o reinicio:
     por eso, en produccion, sin Vercel Blob (ni ``IMAGENES_DISCO_LOCAL=true`` para un servidor con volumen propio)
     las imagenes NO se aceptan, en lugar de aceptarlas y perderlas en silencio.
+
+    En desarrollo pasa lo mismo si la base de datos es remota: la imagen quedaria solo en el disco de este equipo,
+    pero la ruta ``/uploads/...`` se guardaria en la base compartida y los demas equipos (la tienda) la verian rota.
     """
     en_blob = bool(BLOB_TOKEN)
     es_produccion = os.getenv("APP_ENV", "development").strip().lower() == "production"
     disco_permitido = os.getenv("IMAGENES_DISCO_LOCAL", "").strip().lower() in {"1", "true", "si", "yes"}
-    listo = en_blob or disco_permitido or not es_produccion
+    disco_sirve_solo_aqui = not es_produccion and not base_de_datos_remota()
+    listo = en_blob or disco_permitido or disco_sirve_solo_aqui
     return {"almacenamiento": "blob" if en_blob else "disco_local", "listo": listo}
 
 
@@ -165,14 +189,20 @@ async def _guardar_imagen(contents: bytes, ext: str) -> str:
     if BLOB_TOKEN:
         return await _upload_to_blob(filename, contents, content_type)
     if not almacenamiento_de_imagenes()["listo"]:
-        logger.error("Imagen rechazada: produccion sin BLOB_READ_WRITE_TOKEN (el disco del servidor no es permanente)")
-        raise HTTPException(
-            status_code=503,
-            detail=(
+        if os.getenv("APP_ENV", "development").strip().lower() == "production":
+            logger.error("Imagen rechazada: produccion sin BLOB_READ_WRITE_TOKEN (el disco del servidor no es permanente)")
+            detalle = (
                 "No se puede guardar la imagen: el servidor no tiene configurado el almacenamiento permanente de "
                 "imagenes (falta BLOB_READ_WRITE_TOKEN). Avisa a quien administra el sistema."
-            ),
-        )
+            )
+        else:
+            logger.error("Imagen rechazada: base de datos remota sin BLOB_READ_WRITE_TOKEN (solo quedaria en este equipo)")
+            detalle = (
+                "No se guardo la imagen: este servidor usa una base de datos en la nube pero no tiene "
+                "BLOB_READ_WRITE_TOKEN. La imagen quedaria solo en este computador y los demas (la tienda) no la verian. "
+                "Agrega el token de Vercel Blob al archivo .env y reinicia el servidor."
+            )
+        raise HTTPException(status_code=503, detail=detalle)
     return await _upload_local(filename, contents)
 
 

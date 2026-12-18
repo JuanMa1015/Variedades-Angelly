@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Lock, UserRound } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { despertarServidor } from '../api/httpClient';
 import { getDefaultRouteForRole } from '../auth/roleRoutes';
 import ErrorMessage from '../components/ErrorMessage'
 
@@ -30,6 +31,11 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const pendingPathRef = useRef(null);
+
+  // Mientras la persona escribe su usuario y clave, el servidor (si estaba dormido) ya va despertando.
+  useEffect(() => {
+    despertarServidor();
+  }, []);
 
   useEffect(() => {
     if (!isAuthenticated) return;

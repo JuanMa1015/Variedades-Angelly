@@ -1,3 +1,5 @@
+import { marcarReintentando } from './conexionEstado';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
 // ─── Response Cache ───
@@ -95,6 +97,41 @@ const tryRefreshToken = async () => {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const GET_MAX_RETRIES = 4;
+const GET_TIMEOUT_MS = 20_000;
+
+// Une la senal del llamador con un limite de tiempo por intento (solo lecturas): sin esto un servidor dormido
+// deja la conexion colgada sin error y la pantalla nunca se recupera.
+const withTimeout = (externa, ms) => {
+  if (!ms) return { signal: externa, vencio: () => false, limpiar: () => {} };
+  const controller = new AbortController();
+  let vencido = false;
+  const abortarPorLlamador = () => controller.abort();
+  if (externa?.aborted) controller.abort();
+  externa?.addEventListener('abort', abortarPorLlamador);
+  const timer = setTimeout(() => {
+    vencido = true;
+    controller.abort();
+  }, ms);
+  return {
+    signal: controller.signal,
+    vencio: () => vencido,
+    limpiar: () => {
+      clearTimeout(timer);
+      externa?.removeEventListener('abort', abortarPorLlamador);
+    },
+  };
+};
+
+// Despierta el servidor (plan gratis de Render) sin esperar respuesta: se llama al abrir el login.
+export const despertarServidor = () => {
+  try {
+    Promise.resolve(fetch(buildUrl('/health'), { method: 'GET', cache: 'no-store' })).catch(() => {});
+  } catch {
+    // Solo es un empujon para despertar el servidor: si falla no importa.
+  }
+};
+
 const shouldRetry = (response, error) => {
   if (error) return true;
   if (!response) return true;
@@ -129,44 +166,59 @@ const performRequest = async (endpoint, options) => {
 
   // Solo se reintentan lecturas. Reintentar POST/PATCH/DELETE ante un 502 o un corte
   // de red puede duplicar ventas, abonos o gastos que el servidor ya proceso.
-  const MAX_RETRIES = isGet ? 2 : 0;
+  // Un servidor dormido (Render gratis) puede tardar ~1 minuto en despertar: 4 reintentos con espera creciente.
+  const MAX_RETRIES = isGet ? GET_MAX_RETRIES : 0;
   let lastError = null;
   let lastResponse = null;
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    if (attempt > 0) {
-      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-      await sleep(2000 * attempt);
+  try {
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      if (attempt > 0) {
+        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        marcarReintentando(true);
+        await sleep(2000 * attempt);
+      }
+
+      const intento = withTimeout(signal, isGet ? GET_TIMEOUT_MS : null);
+      try {
+        const response = await fetch(buildUrl(endpoint), {
+          method,
+          headers: nextHeaders,
+          body: hasJsonBody ? JSON.stringify(body) : undefined,
+          signal: intento.signal,
+          credentials: 'include',
+        });
+
+        if (attempt < MAX_RETRIES && shouldRetry(response, null)) {
+          lastResponse = response;
+          continue;
+        }
+
+        const payload = await response.json().catch(() => null);
+
+        if (isGet && payload !== null && response.ok && cacheKey) {
+          setCache(cacheKey, payload);
+        }
+
+        return { response, payload };
+      } catch (err) {
+        if (intento.vencio() && !signal?.aborted) {
+          // El servidor no contesto a tiempo: se trata como un corte de red (se reintenta si quedan intentos).
+          lastError = new Error('El servidor tardó demasiado en responder');
+          if (attempt < MAX_RETRIES) continue;
+          throw lastError;
+        }
+        if (attempt < MAX_RETRIES && !signal?.aborted && shouldRetry(null, err)) {
+          lastError = err;
+          continue;
+        }
+        throw err;
+      } finally {
+        intento.limpiar();
+      }
     }
-
-    try {
-      const response = await fetch(buildUrl(endpoint), {
-        method,
-        headers: nextHeaders,
-        body: hasJsonBody ? JSON.stringify(body) : undefined,
-        signal,
-        credentials: 'include',
-      });
-
-      if (attempt < MAX_RETRIES && shouldRetry(response, null)) {
-        lastResponse = response;
-        continue;
-      }
-
-      const payload = await response.json().catch(() => null);
-
-      if (isGet && payload !== null && response.ok && cacheKey) {
-        setCache(cacheKey, payload);
-      }
-
-      return { response, payload };
-    } catch (err) {
-      if (attempt < MAX_RETRIES && shouldRetry(null, err)) {
-        lastError = err;
-        continue;
-      }
-      throw err;
-    }
+  } finally {
+    marcarReintentando(false);
   }
 
   throw lastError || new ApiError('No se pudo conectar con el servidor', lastResponse?.status || 0, null);

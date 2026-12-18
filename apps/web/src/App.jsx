@@ -7,6 +7,7 @@ import { useAuth } from './auth/AuthContext';
 import Login from './pages/Login';
 import { getDefaultRouteForRole } from './auth/roleRoutes';
 import ErrorBoundary from './components/ErrorBoundary'
+import AvisoConexion from './components/AvisoConexion'
 import { ToastProvider, useToast } from './components/ToastContext'
 import ToastContainer from './components/ToastContainer'
 import CookieBanner from './components/CookieBanner'
@@ -101,6 +102,7 @@ function App() {
       <BrowserRouter>
         <ErrorBoundaryWithReset>
           <Analytics />
+          <AvisoConexion />
           <PageViewTracker />
           <Suspense fallback={spinner}>
             <Routes>
