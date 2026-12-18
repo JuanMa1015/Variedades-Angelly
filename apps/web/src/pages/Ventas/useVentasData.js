@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet } from '../../api/httpClient';
 import { CATALOGO_ENDPOINT, LIMITE_DESCUENTO_POR_DEFECTO, extractProductos, mergeProductos } from './posHelpers';
 
@@ -10,7 +10,11 @@ const fetchJson = async ({ endpoint, signal, errorMessage }) => {
   }
 };
 
-const asList = (payload) => (Array.isArray(payload) ? payload : []);
+const MAX_PAGINAS_CATALOGO = 10; // hasta 2.000 productos
+const REFRESCO_PERIODICO_MS = 3 * 60_000;
+const REFRESCO_AL_VOLVER_MS = 30_000;
+
+const asList =(payload) => (Array.isArray(payload) ? payload : []);
 
 // Datos que necesita el POS: catalogo, clientes, reglas de fidelizacion y estado de la caja.
 export const useVentasData = (token) => {
@@ -27,7 +31,7 @@ export const useVentasData = (token) => {
   const reload = useCallback(async (signal) => {
     if (!token) return;
 
-    const [productosPayload, tiendaPayload, fidelizacionPayload, configPayload, cajaPayload, ventasConfig] = await Promise.all([
+    const [primeraPagina, tiendaPayload, fidelizacionPayload, configPayload, cajaPayload, ventasConfig] = await Promise.all([
       fetchJson({ endpoint: `${CATALOGO_ENDPOINT}&limit=200`, signal, errorMessage: 'No fue posible cargar productos' }),
       fetchJson({ endpoint: '/api/clientes/tienda-fiado', signal, errorMessage: 'No fue posible cargar clientes de fiado tienda' }),
       // Extras: si fallan, la venta sigue funcionando.
@@ -39,8 +43,18 @@ export const useVentasData = (token) => {
 
     if (signal?.aborted) return;
 
-    setProductos(extractProductos(productosPayload));
-    setCatalogoTotal(Number.isInteger(productosPayload?.page?.total) ? productosPayload.page.total : null);
+    // El servidor entrega maximo 200 por pagina: se traen todas para que ningun producto "no exista" en el POS.
+    const paginas = Math.min(Number(primeraPagina?.page?.total_pages) || 1, MAX_PAGINAS_CATALOGO);
+    const restantes = await Promise.all(
+      Array.from({ length: Math.max(paginas - 1, 0) }, (_, i) => (
+        fetchJson({ endpoint: `${CATALOGO_ENDPOINT}&limit=200&page=${i + 2}`, signal, errorMessage: 'No fue posible cargar productos' })
+      )),
+    );
+
+    if (signal?.aborted) return;
+
+    setProductos([primeraPagina, ...restantes].flatMap(extractProductos));
+    setCatalogoTotal(Number.isInteger(primeraPagina?.page?.total) ? primeraPagina.page.total : null);
     setClientesTienda(asList(tiendaPayload));
     setClientesFidelizacion(asList(fidelizacionPayload));
     if (configPayload?.pesos_por_punto > 0) setFidelizacionConfig(configPayload);
@@ -71,6 +85,39 @@ export const useVentasData = (token) => {
     };
     void load();
     return () => controller.abort();
+  }, [reload, token]);
+
+  // Actualizacion silenciosa: otro equipo (el del dueno) pudo crear o cambiar productos, precios o stock. Sin spinner
+  // ni errores visibles: si falla se conserva lo que ya se ve y se reintenta en la siguiente vuelta.
+  const ultimaCarga = useRef(Date.now());
+  const refrescando = useRef(false);
+  useEffect(() => {
+    if (!token) return undefined;
+
+    const refrescar = async () => {
+      if (refrescando.current || document.hidden) return;
+      refrescando.current = true;
+      try {
+        await reload();
+        ultimaCarga.current = Date.now();
+      } catch {
+        // Se conserva el catalogo actual.
+      } finally {
+        refrescando.current = false;
+      }
+    };
+    const alVolver = () => {
+      if (!document.hidden && Date.now() - ultimaCarga.current > REFRESCO_AL_VOLVER_MS) void refrescar();
+    };
+
+    const intervalo = setInterval(() => void refrescar(), REFRESCO_PERIODICO_MS);
+    document.addEventListener('visibilitychange', alVolver);
+    window.addEventListener('focus', alVolver);
+    return () => {
+      clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', alVolver);
+      window.removeEventListener('focus', alVolver);
+    };
   }, [reload, token]);
 
   const addFetchedProductos = useCallback((incoming) => {

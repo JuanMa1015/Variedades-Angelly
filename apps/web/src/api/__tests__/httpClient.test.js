@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { estaReintentando } from '../conexionEstado';
 import { apiGet, apiPost, setAuthToken } from '../httpClient';
 
 const jsonResponse = (status, body = {}) => ({
@@ -44,6 +45,85 @@ describe('httpClient reintentos', () => {
     expect(antes[0].stock_actual).toBe(5);
     expect(despues[0].stock_actual).toBe(4);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('httpClient servidor dormido', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('una lectura reintenta varias veces y avisa mientras espera; al responder el aviso se apaga', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(503))
+      .mockResolvedValueOnce(jsonResponse(502))
+      .mockResolvedValueOnce(jsonResponse(504))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: 'despierto' }));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(estaReintentando()).toBe(false);
+
+    const promesa = apiGet('/api/dormido-test-1', { skipCache: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(estaReintentando()).toBe(true); // el 503 inicia la espera: el aviso se ve mientras tanto
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(4000);
+    await vi.advanceTimersByTimeAsync(6000);
+    await expect(promesa).resolves.toEqual({ ok: 'despierto' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(estaReintentando()).toBe(false);
+  });
+
+  it('una lectura colgada se corta a los 20 s y se reintenta', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce((_url, opciones) => new Promise((_resolve, reject) => {
+        opciones.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+      }))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const promesa = apiGet('/api/colgado-test', { skipCache: true });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(2000);
+
+    await expect(promesa).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('si el servidor nunca contesta termina con un mensaje claro tras agotar los reintentos', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockImplementation((_url, opciones) => new Promise((_resolve, reject) => {
+      opciones.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const promesa = apiGet('/api/muerto-test', { skipCache: true });
+    const resultado = expect(promesa).rejects.toThrow('El servidor tardó demasiado en responder');
+    await vi.advanceTimersByTimeAsync(5 * 20_000 + 2000 + 4000 + 6000 + 8000);
+
+    await resultado;
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it('cancelar la lectura (AbortController) no se reintenta', async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn().mockImplementation(() => {
+      controller.abort();
+      return Promise.reject(new DOMException('Aborted', 'AbortError'));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(apiGet('/api/cancelado-test', { signal: controller.signal, skipCache: true })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 

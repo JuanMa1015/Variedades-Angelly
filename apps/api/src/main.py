@@ -225,7 +225,8 @@ def _run_startup_tasks():
     if not almacenamiento_de_imagenes()["listo"]:
         logger.error(
             "IMAGENES SIN ALMACENAMIENTO PERMANENTE: falta BLOB_READ_WRITE_TOKEN. Las imagenes subidas se rechazan "
-            "(el disco del servidor se borra en cada despliegue). Configura Vercel Blob o, si hay un volumen "
+            "(en produccion el disco del servidor se borra en cada despliegue; en desarrollo con una base de datos "
+            "remota la imagen no la veria ningun otro equipo). Configura Vercel Blob o, si hay un volumen "
             "persistente, IMAGENES_DISCO_LOCAL=true.",
         )
 
