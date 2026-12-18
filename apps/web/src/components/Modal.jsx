@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { bloquearScroll } from '../utils/bloqueoScroll';
 
 // Cuadro de dialogo. En el celular es una hoja que sube desde abajo y nunca pasa de la pantalla: la cabecera queda fija
 // y el contenido se desplaza por dentro (antes, un formulario alto se salia por arriba y por abajo y no se podia guardar).
@@ -7,9 +8,7 @@ const Modal = ({ isOpen, onClose, title, subtitle, maxWidth = 'max-w-lg', varian
   // Con el cuadro abierto la pagina de atras no se mueve.
   useEffect(() => {
     if (!isOpen) return undefined;
-    const anterior = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = anterior; };
+    return bloquearScroll();
   }, [isOpen]);
 
   if (!isOpen) return null;
