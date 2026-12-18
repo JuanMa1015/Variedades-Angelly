@@ -125,7 +125,7 @@ const Caja = () => {
               <h2 className="mb-2 text-xl font-bold text-gray-900">Movimientos del turno</h2>
               <MovimientosTurno cajaId={cajaActual.id} version={version} />
             </section>
-            <CerrarCajaForm saldoEsperado={cajaActual.saldo_esperado} confirmar={confirm} onClosed={handleClosed} onError={setError} />
+            <CerrarCajaForm base={cajaActual.monto_inicial} saldoEsperado={cajaActual.saldo_esperado} confirmar={confirm} onClosed={handleClosed} onError={setError} />
           </div>
         </>
       )}

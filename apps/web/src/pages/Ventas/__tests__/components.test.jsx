@@ -59,6 +59,23 @@ describe('ProductCard', () => {
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
+  it('los tres puntos abren el menú con las acciones y no agregan al ticket', () => {
+    const onAdd = vi.fn();
+    const onEditar = vi.fn();
+    const menu = { canDeactivate: false, puedeEliminar: true, etiquetaEliminar: 'Eliminar', onEditar, onAjustar: vi.fn(), onHistorial: vi.fn(), onEliminar: vi.fn() };
+    render(<ProductCard {...baseProps} onAdd={onAdd} menu={menu} />);
+
+    expect(screen.queryByRole('menuitem', { name: /Editar/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Más opciones de Agua Pool 300ml/ }));
+    expect(screen.getByRole('menuitem', { name: /Ajustar stock/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Eliminar/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Editar/ }));
+
+    expect(onEditar).toHaveBeenCalledWith(producto);
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(screen.queryByRole('menuitem', { name: /Editar/ })).toBeNull();
+  });
+
   it('agotado: deshabilitado y con etiqueta', () => {
     render(<ProductCard {...baseProps} producto={{ ...producto, stock_actual: 0 }} />);
 

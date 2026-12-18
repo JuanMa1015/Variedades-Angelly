@@ -3,6 +3,14 @@ import { escapeHtml } from '../Ventas/receiptHtml';
 
 const CERO = 0.01;
 
+// Base que se deja siempre en el cajon al cerrar: al abrir ya viene escrita (se puede cambiar). No cuenta en ninguna cifra.
+export const BASE_POR_DEFECTO = 50000;
+
+// El sistema guarda el cajon completo (base incluida); lo que se muestra y se cuenta es sin la base.
+export const sinBase = (valor, caja) => (
+  valor == null ? null : Number(valor) - Number(caja?.monto_inicial || 0)
+);
+
 // Billetes y monedas colombianos para contar el cajon sin calculadora.
 export const DENOMINACIONES = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
 
@@ -63,6 +71,7 @@ export const TIPOS_MOVIMIENTO = {
   venta: { etiqueta: 'Venta', clase: 'bg-emerald-50 text-emerald-700' },
   abono_tienda: { etiqueta: 'Abono', clase: 'bg-sky-50 text-sky-700' },
   abono_cartera: { etiqueta: 'Abono cartera', clase: 'bg-sky-50 text-sky-700' },
+  ingreso_caja: { etiqueta: 'Abono a caja', clase: 'bg-teal-50 text-teal-700' },
   gasto: { etiqueta: 'Gasto', clase: 'bg-red-50 text-red-700' },
   compra: { etiqueta: 'Compra', clase: 'bg-orange-50 text-orange-700' },
   devolucion: { etiqueta: 'Devolución', clase: 'bg-amber-50 text-amber-800' },
@@ -87,13 +96,15 @@ const ESTILOS = `
 
 // Resumen imprimible del turno (reporte de cierre) para guardar o firmar.
 export const buildCierreHtml = (caja, { site, resumen = null }) => {
-  const esperado = caja.saldo_esperado;
+  // La base se deja siempre en el cajon: el reporte cuenta solo lo vendido menos gastos.
+  const esperado = sinBase(caja.saldo_esperado, caja);
+  const contado = sinBase(caja.monto_cierre, caja);
   const lineas = [
-    fila('Efectivo inicial:', formatMoney(caja.monto_inicial)),
     fila('Ventas en efectivo:', formatMoney(caja.monto_ventas_efectivo)),
     fila('Gastos y compras en efectivo:', `-${formatMoney(caja.monto_gastos)}`),
     esperado != null ? fila('Efectivo esperado:', formatMoney(esperado), true) : '',
-    caja.monto_cierre != null ? fila('Efectivo contado:', formatMoney(caja.monto_cierre), true) : '',
+    contado != null ? fila('Efectivo contado:', formatMoney(contado), true) : '',
+    fila('Base que queda en el cajón:', formatMoney(caja.monto_inicial)),
   ];
   const etiqueta = etiquetaDescuadre(caja.descuadre);
   return `<!doctype html>

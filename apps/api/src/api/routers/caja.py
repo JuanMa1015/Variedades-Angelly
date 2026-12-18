@@ -20,12 +20,16 @@ from src.api.schemas.caja import (
     CajaHistorialItemResponse,
     CierreCajaRequest,
     CierreCajaResponse,
+    IngresoCajaRequest,
+    IngresoCajaResponse,
     MovimientoCajaResponse,
     ResumenTurnoResponse,
 )
+from src.api.services.venta_reglas import caja_abierta_id
 from src.infrastructure.database.connection import get_db
 from src.infrastructure.database.models import (
     CierreCajaModel,
+    IngresoCajaModel,
 )
 
 router = APIRouter(tags=["caja"])
@@ -66,6 +70,7 @@ def _to_cierre_caja_response(
         cerrado_por=cierre.cerrado_por,
         saldo_esperado=saldo_esperado,
         total_ingresos=efectivo + transferencia + tarjeta,
+        efectivo_a_entregar=round(saldo_esperado - monto_inicial, 2),
         esta_abierta=esta_abierta,
         descuadre=cierre.esperado_vs_real if cierre.esperado_vs_real is not None
                   else (float(cierre.monto_cierre) - saldo_esperado if cierre.monto_cierre is not None else None),
@@ -100,7 +105,7 @@ def caja_estado(
 
     caja_actual = _to_cierre_caja_response(caja_abierta, db=db) if caja_abierta is not None else None
     if caja_actual is not None and _es_cierre_ciego(current_user, caja_actual.esta_abierta):
-        caja_actual = caja_actual.model_copy(update={"saldo_esperado": None, "descuadre": None})
+        caja_actual = caja_actual.model_copy(update={"saldo_esperado": None, "efectivo_a_entregar": None, "descuadre": None})
 
     return CajaEstadoResponse(
         abierta=caja_abierta is not None,
@@ -153,6 +158,52 @@ def caja_apertura(
     db.refresh(cierre)
 
     return _to_cierre_caja_response(cierre)
+
+
+@router.post("/api/caja/ingresos", response_model=IngresoCajaResponse, status_code=201)
+def caja_ingreso(
+    payload: IngresoCajaRequest,
+    db: Session = Depends(get_db),
+    current_user: AuthenticatedUser = Depends(require_roles("vendedor", "superadmin")),
+) -> IngresoCajaResponse:
+    """Registra dinero que entra a la caja abierta (abono libre): monto, medio de pago y descripcion opcional.
+
+    No es una venta ni toca el stock: suma al efectivo esperado si es efectivo y a transferencias o tarjeta si no.
+    """
+    caja_id = caja_abierta_id(db)
+    if caja_id is None:
+        raise HTTPException(status_code=409, detail="No hay una caja abierta. Debes abrirla antes de registrar un abono.")
+
+    descripcion = (payload.descripcion or "").strip() or None
+    ingreso = IngresoCajaModel(
+        monto=round(payload.monto, 2),
+        descripcion=descripcion,
+        medio_pago=payload.medio_pago,
+        registrado_por=current_user.username,
+        caja_id=caja_id,
+    )
+    db.add(ingreso)
+    db.flush()
+    registrar_auditoria(
+        db,
+        usuario=current_user.username,
+        modulo="caja",
+        entidad="ingreso_caja",
+        accion="crear",
+        entidad_id=ingreso.id,
+        detalle=f"{ingreso.monto} por {ingreso.medio_pago}" + (f". {descripcion}" if descripcion else ""),
+    )
+    db.commit()
+    db.refresh(ingreso)
+    return IngresoCajaResponse(
+        id=ingreso.id,
+        monto=float(ingreso.monto),
+        descripcion=ingreso.descripcion,
+        medio_pago=ingreso.medio_pago,
+        fecha=ingreso.fecha,
+        registrado_por=ingreso.registrado_por,
+        caja_id=ingreso.caja_id,
+    )
 
 
 @router.post("/api/caja/cierre", response_model=CierreCajaResponse)

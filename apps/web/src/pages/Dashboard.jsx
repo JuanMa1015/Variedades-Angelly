@@ -62,8 +62,8 @@ const TablaPeriodos = ({ ventas, cobrado }) => (
 
 const TarjetaCaja = ({ caja }) => (
   caja.abierta ? (
-    <Tarjeta titulo="Efectivo en caja" valor={formatMoney(caja.efectivo_esperado)} tono="text-emerald-700">
-      <Pequeno>Turno de {caja.abierta_por} · base {formatMoney(caja.monto_inicial)}</Pequeno>
+    <Tarjeta titulo="Efectivo del turno" valor={formatMoney(caja.efectivo_a_entregar)} tono="text-emerald-700">
+      <Pequeno>Turno de {caja.abierta_por} · la base de {formatMoney(caja.monto_inicial)} no cuenta</Pequeno>
     </Tarjeta>
   ) : (
     <Tarjeta titulo="Caja" valor="Cerrada" tono="text-gray-500">

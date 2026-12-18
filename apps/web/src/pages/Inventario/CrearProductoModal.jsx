@@ -10,6 +10,7 @@ import MoneyInput from '../Ventas/MoneyInput';
 import { Margen } from './EditarProductoModal';
 import ImagenCampo from './ImagenCampo';
 import { IMAGEN_VACIA } from './imagenHelpers';
+import { precioSugerido } from './margenHelpers';
 
 const INPUT = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-rosewood focus:outline-none';
 const LABEL = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500';
@@ -31,17 +32,29 @@ const SelectProveedor = ({ id, value, onChange, proveedores }) => (
   </select>
 );
 
-const Precios = ({ form, campo }) => (
-  <>
-    <Campo id="nuevo-costo" etiqueta="Precio de costo">
-      <MoneyInput id="nuevo-costo" label="Precio de costo" value={form.precio_costo} onChange={campo('precio_costo')} placeholder="Ej: 3.500" />
-    </Campo>
-    <Campo id="nuevo-venta" etiqueta="Precio de venta">
-      <MoneyInput id="nuevo-venta" label="Precio de venta" value={form.precio_venta} onChange={campo('precio_venta')} placeholder="Ej: 5.000" />
-    </Campo>
-    <div className="col-span-2"><Margen costo={form.precio_costo} venta={form.precio_venta} /></div>
-  </>
-);
+// Al escribir el costo se propone el precio de venta con el 30% de margen; si se escribe el precio a mano ya no se pisa.
+const Precios = ({ form, campo }) => {
+  const [ventaManual, setVentaManual] = useState(false);
+  const cambiarCosto = (valor) => {
+    campo('precio_costo')(valor);
+    if (!ventaManual && valor > 0) campo('precio_venta')(precioSugerido(valor));
+  };
+  const cambiarVenta = (valor) => {
+    setVentaManual(valor > 0);
+    campo('precio_venta')(valor);
+  };
+  return (
+    <>
+      <Campo id="nuevo-costo" etiqueta="Precio de costo">
+        <MoneyInput id="nuevo-costo" label="Precio de costo" value={form.precio_costo} onChange={cambiarCosto} placeholder="Ej: 3.500" />
+      </Campo>
+      <Campo id="nuevo-venta" etiqueta="Precio de venta">
+        <MoneyInput id="nuevo-venta" label="Precio de venta" value={form.precio_venta} onChange={cambiarVenta} placeholder="Ej: 5.000" />
+      </Campo>
+      <div className="col-span-2"><Margen costo={form.precio_costo} venta={form.precio_venta} /></div>
+    </>
+  );
+};
 
 // Antes de guardar se avisa si se vende por debajo del costo: casi siempre es un error de digitacion.
 const confirmarPrecio = (confirmar, nombre, form) => (

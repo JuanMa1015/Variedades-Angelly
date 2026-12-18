@@ -1,6 +1,6 @@
 import { Printer } from 'lucide-react';
 import { formatDateTime, formatMoney } from '../../utils/format';
-import { etiquetaDescuadre } from './cajaHelpers';
+import { etiquetaDescuadre, sinBase } from './cajaHelpers';
 
 const TONOS = {
   ok: 'border-emerald-200 bg-emerald-50 text-emerald-800',
@@ -21,12 +21,12 @@ const UltimoCierre = ({ cierre, onPrint }) => {
         {etiqueta && <span className={`rounded-full border px-3 py-1 text-sm font-bold ${TONOS[etiqueta.tono]}`}>{etiqueta.texto}</span>}
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-        <dt className="text-gray-500">Efectivo contado</dt>
-        <dd className="text-right font-bold tabular-nums">{formatMoney(cierre.monto_cierre)}</dd>
+        <dt className="text-gray-500">Efectivo contado (sin la base)</dt>
+        <dd className="text-right font-bold tabular-nums">{formatMoney(sinBase(cierre.monto_cierre, cierre))}</dd>
         {cierre.saldo_esperado != null && (
           <>
-            <dt className="text-gray-500">Efectivo esperado</dt>
-            <dd className="text-right font-bold tabular-nums">{formatMoney(cierre.saldo_esperado)}</dd>
+            <dt className="text-gray-500">Efectivo esperado (sin la base)</dt>
+            <dd className="text-right font-bold tabular-nums">{formatMoney(sinBase(cierre.saldo_esperado, cierre))}</dd>
           </>
         )}
       </dl>

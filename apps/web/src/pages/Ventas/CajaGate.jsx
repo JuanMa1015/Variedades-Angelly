@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Lock } from 'lucide-react';
 import { abrirCaja } from '../../api/cajaApi';
 import MontoInicialCampo from '../Caja/MontoInicialCampo';
-import { montoInicialListo } from '../Caja/cajaHelpers';
+import { BASE_POR_DEFECTO, montoInicialListo } from '../Caja/cajaHelpers';
 
 // Sin turno abierto el dinero no entra a ningun cuadre: el POS pide abrir la caja antes de vender.
 const CajaGate = ({ onOpened }) => {
-  const [monto, setMonto] = useState(0);
+  const [monto, setMonto] = useState(BASE_POR_DEFECTO);
   const [sinEfectivo, setSinEfectivo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -45,7 +45,7 @@ const CajaGate = ({ onOpened }) => {
         </div>
       </div>
       <div>
-        <p className="mb-1 text-sm font-semibold text-gray-700">Efectivo inicial en el cajón</p>
+        <p className="mb-1 text-sm font-semibold text-gray-700">Base que queda en el cajón</p>
         <MontoInicialCampo id="caja-monto-inicial" label="Efectivo inicial" monto={monto} onMonto={setMonto} sinEfectivo={sinEfectivo} onSinEfectivo={setSinEfectivo} />
       </div>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

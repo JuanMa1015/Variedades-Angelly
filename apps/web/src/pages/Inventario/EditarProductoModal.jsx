@@ -7,19 +7,26 @@ import { formatMoney } from '../../utils/format';
 import MoneyInput from '../Ventas/MoneyInput';
 import ImagenCampo from './ImagenCampo';
 import { IMAGEN_VACIA, imagenCambio } from './imagenHelpers';
+import { MARGEN_META, margen, precioSugerido } from './margenHelpers';
 
 const INPUT = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-rosewood focus:outline-none';
 const LABEL = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500';
 
-// Margen sobre el precio de venta: lo que queda de cada $100 vendidos despues de pagar el producto.
-const margen = (costo, venta) => (venta > 0 ? Math.round(((venta - costo) / venta) * 100) : 0);
 
 export const Margen = ({ costo, venta }) => {
   if (!(venta > 0)) return null;
+  // Sin costo no hay ganancia que calcular: mostrar 100% engaña.
+  if (!(costo > 0)) return <p className="text-xs text-gray-500">Escribe el costo para ver la ganancia.</p>;
   if (venta < costo) {
     return <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">Estás vendiendo por debajo del costo: pierdes {formatMoney(costo - venta)} por unidad.</p>;
   }
-  return <p className="text-xs text-gray-500">Margen: {margen(costo, venta)}% · ganas {formatMoney(venta - costo)} por unidad.</p>;
+  const actual = margen(costo, venta);
+  return (
+    <p className={`text-xs ${actual < MARGEN_META ? 'text-amber-700' : 'text-gray-500'}`}>
+      Margen: {actual}% (meta {MARGEN_META}%) · ganas {formatMoney(venta - costo)} por unidad.
+      {actual < MARGEN_META && <> Para {MARGEN_META}% vende a {formatMoney(precioSugerido(costo))}.</>}
+    </p>
+  );
 };
 
 // Solo se envia lo que el usuario cambio: asi editar un precio nunca pisa el stock ni otros campos.

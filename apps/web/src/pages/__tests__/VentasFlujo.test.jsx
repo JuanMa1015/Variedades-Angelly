@@ -562,7 +562,9 @@ describe('POS: flujo completo', () => {
   it('el POS tampoco abre la caja sin declarar el efectivo inicial', async () => {
     await renderPos({ cajaAbierta: false });
 
-    expect(await screen.findByRole('button', { name: 'Abrir caja y vender' })).toBeDisabled();
+    // Viene con la base de $ 50.000; si se borra, ya no deja abrir.
+    fireEvent.change(await screen.findByLabelText('Efectivo inicial'), { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'Abrir caja y vender' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir caja y vender' }));
 
     expect(abrirCajaMock).not.toHaveBeenCalled();

@@ -445,6 +445,25 @@ class GastoModel(Base):
         return f"GastoModel(id={self.id!r}, categoria={self.categoria!r})"
 
 
+class IngresoCajaModel(Base):
+    """Dinero que entra a la caja sin ser una venta ni el abono de un cliente (monto y descripcion opcional)."""
+
+    __tablename__ = "ingresos_caja"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    monto: Mapped[float] = mapped_column(_dinero(), nullable=False)
+    descripcion: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Solo el efectivo suma al efectivo esperado del cajon; transferencia y tarjeta se comparan con celular y datafono.
+    medio_pago: Mapped[str] = mapped_column(String(20), nullable=False, default="efectivo", server_default="efectivo")
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False, default=_utcnow_naive)
+    registrado_por: Mapped[str] = mapped_column(String(50), nullable=False)
+    caja_id: Mapped[int] = mapped_column(ForeignKey("cierres_caja.id", ondelete="CASCADE"), nullable=False, index=True)
+    anulado: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=expression.false())
+
+    def __repr__(self) -> str:
+        return f"IngresoCajaModel(id={self.id!r}, monto={self.monto!r})"
+
+
 class AbonoCarteraModel(Base):
     """Abonos aplicados a clientes de cartera para disminuir deuda."""
 

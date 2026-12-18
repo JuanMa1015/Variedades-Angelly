@@ -77,6 +77,7 @@ class CajaActual(BaseModel):
     tarjeta: float = 0
     gastos: float = 0
     efectivo_esperado: float = 0
+    efectivo_a_entregar: float = 0  # efectivo vendido menos gastos: sin la base, que queda en el cajon
 
 
 class ProductoVendido(BaseModel):
@@ -167,6 +168,7 @@ def _caja_actual(db: Session) -> CajaActual:
         tarjeta=round(metricas.tarjeta, 2),
         gastos=round(metricas.gastos, 2),
         efectivo_esperado=round(efectivo_esperado(float(caja.monto_inicial), metricas.efectivo, metricas.gastos), 2),
+        efectivo_a_entregar=round(metricas.efectivo - metricas.gastos, 2),
     )
 
 
