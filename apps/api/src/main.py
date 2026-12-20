@@ -138,7 +138,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
-_CSRF_EXEMPT_PREFIXES = ("/api/auth/login", "/api/auth/refresh", "/health", "/docs", "/openapi.json", "/uploads")
+_CSRF_EXEMPT_PREFIXES = ("/api/auth/login", "/api/auth/refresh", "/health", "/ping", "/docs", "/openapi.json", "/uploads")
 
 logger = logging.getLogger("tienda_angelly")
 logger.setLevel(logging.INFO)
@@ -503,6 +503,16 @@ def _estado_migraciones() -> dict | None:
     except Exception as exc:  # no debe tumbar el health check
         logger.warning("No se pudo comprobar el estado de las migraciones: %s", exc)
         return None
+
+
+@app.api_route("/ping", methods=["GET", "HEAD"])
+def ping():
+    """Solo dice que el servidor esta despierto, SIN tocar la base: es para el monitor de disponibilidad.
+
+    Cada consulta a la base mantiene encendido el computo de Neon (plan gratis, con horas limitadas); el monitor llama
+    cada pocos minutos, de dia y de noche. `/health` revisa ademas la base, las migraciones y las imagenes.
+    """
+    return {"status": "ok"}
 
 
 @app.api_route("/health", methods=["GET", "HEAD"])  # HEAD: los monitores de disponibilidad (UptimeRobot) lo usan

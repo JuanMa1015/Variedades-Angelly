@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const apiGetMock = vi.hoisted(() => vi.fn());
@@ -85,6 +85,12 @@ vi.mock('../Ventas/CartPanel', () => ({
       </button>
     </div>
   ),
+}));
+
+// Captura lo que el POS le pide al hook del escaner del celular, para simular lo que llega de ahi.
+const escanerRemoto = vi.hoisted(() => ({ opciones: null }));
+vi.mock('../Ventas/useEscanerRemoto', () => ({
+  useEscanerRemoto: (opciones) => { escanerRemoto.opciones = opciones; },
 }));
 
 vi.mock('../Ventas/SaleReceiptPanel', () => ({
@@ -372,6 +378,50 @@ describe('Ventas page', () => {
 
     await waitFor(() => expect(screen.getByText(/No existe un producto con el código 9990001/)).toBeInTheDocument());
     expect(screen.getByText('Cart: 0')).toBeInTheDocument();
+  });
+
+  describe('escaner del celular: suma y resta unidades', () => {
+    const desdeElCelular = async (codigo, cantidad) => {
+      await act(async () => { escanerRemoto.opciones.onScan(codigo, cantidad); });
+    };
+
+    it('un escaneo suma 1, +n suma n y -n resta, sin quedar en cero ni pasar del stock', async () => {
+      render(<Ventas />);
+      await waitFor(() => expect(screen.getByTestId('add-product-1')).toBeInTheDocument());
+
+      await desdeElCelular('770101', 1);
+      await waitFor(() => expect(screen.getByText(/Total:.*3\.500/)).toBeInTheDocument());
+
+      await desdeElCelular('770101', 2);
+      await waitFor(() => expect(screen.getByText(/Total:.*10\.500/)).toBeInTheDocument());
+
+      await desdeElCelular('770101', -1);
+      await waitFor(() => expect(screen.getByText(/Total:.*7\.000/)).toBeInTheDocument());
+
+      await desdeElCelular('770101', -5); // restar de mas quita la linea, no deja cantidades negativas
+      await waitFor(() => expect(screen.getByText('Cart: 0')).toBeInTheDocument());
+
+      await desdeElCelular('770102', 99); // el aceite tiene 25 en stock
+      await waitFor(() => expect(screen.getByText(/Total:.*137\.500/)).toBeInTheDocument());
+    });
+
+    it('restar un producto que no esta en el carrito no hace nada', async () => {
+      render(<Ventas />);
+      await waitFor(() => expect(screen.getByTestId('add-product-1')).toBeInTheDocument());
+
+      await desdeElCelular('770101', -1);
+
+      expect(screen.getByText('Cart: 0')).toBeInTheDocument();
+    });
+
+    it('un ajuste de un codigo que no existe avisa en el POS', async () => {
+      render(<Ventas />);
+      await waitFor(() => expect(screen.getByTestId('add-product-1')).toBeInTheDocument());
+
+      await desdeElCelular('9990001', -1);
+
+      await waitFor(() => expect(screen.getByText(/No existe un producto con el código 9990001/)).toBeInTheDocument());
+    });
   });
 
   it('consulta al servidor al buscar por nombre para no depender de los primeros 200 productos', async () => {
