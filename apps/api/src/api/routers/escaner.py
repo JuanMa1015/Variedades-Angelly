@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from src.api.dependencies import AuthenticatedUser, require_roles
+from src.api.limiter import limiter
 from src.api.services.escaner import buzon_escaner
 
 router = APIRouter(prefix="/api/escaner", tags=["escaner"])
@@ -40,7 +41,11 @@ class EstadoEscanerResponse(BaseModel):
     pos_conectado: bool
 
 
+# Estas rutas quedan fuera del limite general de peticiones por IP: el POS consulta cada segundo y el celular cada
+# pocos segundos, y los dos salen por la misma IP (el wifi de la tienda). Con el limite, el POS dejaba de recibir y el
+# celular decia "Abre el POS". Siguen exigiendo sesion y rol de vendedor.
 @router.post("/codigos", response_model=CodigoPublicadoResponse, status_code=201)
+@limiter.exempt
 def publicar_codigo(
     payload: CodigoEscaneadoRequest,
     user: AuthenticatedUser = Depends(_puede_vender),
@@ -51,6 +56,7 @@ def publicar_codigo(
 
 
 @router.get("/codigos", response_model=CodigosPendientesResponse)
+@limiter.exempt
 def leer_codigos(
     desde_id: int | None = Query(default=None, ge=0),
     user: AuthenticatedUser = Depends(_puede_vender),
@@ -65,6 +71,7 @@ def leer_codigos(
 
 
 @router.get("/estado", response_model=EstadoEscanerResponse)
+@limiter.exempt
 def estado_escaner(user: AuthenticatedUser = Depends(_puede_vender)) -> EstadoEscanerResponse:
     """El celular pregunta si hay un POS abierto escuchando (no cuenta como consulta del POS, pero marca el celular en uso)."""
     buzon_escaner.marcar_celular(user.username)

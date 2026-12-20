@@ -212,6 +212,16 @@ def test_api_el_pos_sabe_si_el_celular_esta_en_uso(escaner_client) -> None:
     assert client.get("/api/escaner/codigos", headers=vendedor).json()["celular_activo"] is True
 
 
+def test_api_el_sondeo_del_escaner_no_cae_en_el_limite_general_de_peticiones(escaner_client) -> None:
+    """El POS y el celular salen por la misma IP (el wifi de la tienda): el sondeo no puede agotar el limite de 100/min."""
+    client, vendedor, _ = escaner_client
+
+    estados = {client.get("/api/escaner/codigos", headers=vendedor).status_code for _ in range(130)}
+    estados |= {client.get("/api/escaner/estado", headers=vendedor).status_code for _ in range(130)}
+
+    assert estados == {200}
+
+
 @pytest.mark.parametrize("codigo", ["123", "", "77 02", "77;DROP", "x" * 65])
 def test_api_rechaza_codigos_invalidos(escaner_client, codigo: str) -> None:
     client, vendedor, _ = escaner_client

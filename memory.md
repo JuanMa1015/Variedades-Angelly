@@ -989,3 +989,4 @@ apps\api\.venv\Scripts\python.exe -m alembic -c apps\api\alembic.ini upgrade hea
 - **Abono libre y cierre a la vez**: `POST /api/caja/ingresos` bloquea el turno abierto (`FOR UPDATE`) igual que el cierre; si el cierre gana, el abono recibe 409 en vez de quedar en un turno ya calculado.
 - **Descuadre** (`esperado_vs_real`) se guarda redondeado a 2 decimales (antes podía quedar `0.29999999999563443`).
 - Pendiente: la venta (`exigir_caja_abierta`) tampoco bloquea el turno frente a un cierre simultáneo; idempotencia en abono libre y Mamita.
+- **Limite de peticiones**: las 3 rutas de `/api/escaner` estan exentas del limite general de 100/min por IP (`@limiter.exempt`). El POS (1 consulta/s) y el celular salen por la misma IP del wifi de la tienda; con el limite, el POS recibia 429, no se marcaba como conectado y el celular decia `Abre el POS`. Siguen exigiendo sesion y rol de vendedor.
