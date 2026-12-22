@@ -38,6 +38,7 @@ class CodigoEscaneado:
     id: int
     codigo: str
     publicado: float
+    cantidad: int = 1  # +1 un escaneo normal; con los botones del celular, +n o -n unidades de ese producto
 
 
 class BuzonEscaner:
@@ -55,14 +56,14 @@ class BuzonEscaner:
         while cola and cola[0].publicado < limite:
             cola.popleft()
 
-    def publicar(self, usuario: str, codigo: str) -> int:
-        """Guarda un codigo escaneado y devuelve su id."""
+    def publicar(self, usuario: str, codigo: str, cantidad: int = 1) -> int:
+        """Guarda un codigo escaneado (con la cantidad a sumar o restar) y devuelve su id."""
         with self._lock:
             self._ultimo_celular[usuario] = self._reloj()
             self._contador += 1
-            cola =self._codigos.setdefault(usuario, deque(maxlen=MAX_POR_USUARIO))
+            cola = self._codigos.setdefault(usuario, deque(maxlen=MAX_POR_USUARIO))
             self._purgar(usuario)
-            cola.append(CodigoEscaneado(self._contador, codigo, self._reloj()))
+            cola.append(CodigoEscaneado(self._contador, codigo, self._reloj(), cantidad))
             return self._contador
 
     def leer(self, usuario: str, desde_id: int | None) -> tuple[int, list[CodigoEscaneado]]:

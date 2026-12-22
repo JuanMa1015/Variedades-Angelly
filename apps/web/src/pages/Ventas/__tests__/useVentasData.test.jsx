@@ -57,7 +57,7 @@ describe('useVentasData', () => {
     expect(pedidasDeProductos).toHaveLength(1);
   });
 
-  it('refresca el catalogo en silencio cada pocos minutos (ve lo que otro equipo cargo) sin mostrar el spinner', async () => {
+  it('al volver a usar el POS tras una pausa refresca el catalogo en silencio (ve lo que otro equipo cargo) sin spinner', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let catalogo = pagina([1], 1, 1, 1);
     apiGet.mockImplementation(responder(() => catalogo));
@@ -67,12 +67,44 @@ describe('useVentasData', () => {
 
     catalogo = pagina([1, 2], 1, 1, 2);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(3 * 60_000 + 100);
+      await vi.advanceTimersByTimeAsync(5 * 60_000 + 100);
+      window.dispatchEvent(new Event('pointerdown')); // el cajero vuelve a tocar la pantalla
     });
 
     await waitFor(() => expect(result.current.productos).toHaveLength(2));
     expect(result.current.loading).toBe(false);
     expect(result.current.error).toBe('');
+  });
+
+  it('con la pantalla quieta no consulta nada: dejar dormir la base es la idea', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    apiGet.mockImplementation(responder(() => pagina([1], 1, 1, 1)));
+
+    const { result } = renderHook(() => useVentasData('token'));
+    await waitFor(() => expect(result.current.productos).toHaveLength(1));
+    const llamadas = apiGet.mock.calls.length;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60 * 60_000); // una hora sin que nadie toque nada
+    });
+
+    expect(apiGet).toHaveBeenCalledTimes(llamadas);
+  });
+
+  it('si se usa el POS poco despues de cargar no vuelve a pedir el catalogo', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    apiGet.mockImplementation(responder(() => pagina([1], 1, 1, 1)));
+
+    const { result } = renderHook(() => useVentasData('token'));
+    await waitFor(() => expect(result.current.productos).toHaveLength(1));
+    const llamadas = apiGet.mock.calls.length;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+      window.dispatchEvent(new Event('keydown'));
+    });
+
+    expect(apiGet).toHaveBeenCalledTimes(llamadas);
   });
 
   it('si el refresco silencioso falla conserva el catalogo y no muestra error', async () => {
@@ -85,7 +117,8 @@ describe('useVentasData', () => {
 
     falla = true;
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(3 * 60_000 + 100);
+      await vi.advanceTimersByTimeAsync(5 * 60_000 + 100);
+      window.dispatchEvent(new Event('focus'));
     });
 
     expect(result.current.productos).toHaveLength(1);

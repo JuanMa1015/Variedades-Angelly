@@ -35,11 +35,24 @@ describe('useEscanerRemoto', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(apiMocks.leerCodigos).toHaveBeenNthCalledWith(2, 7);
     expect(onScan).toHaveBeenCalledTimes(1);
-    expect(onScan).toHaveBeenCalledWith('7702189060204');
+    expect(onScan).toHaveBeenCalledWith('7702189060204', 1);
 
     await vi.advanceTimersByTimeAsync(1000);
     expect(apiMocks.leerCodigos).toHaveBeenNthCalledWith(3, 8);
     expect(onScan).toHaveBeenCalledTimes(1);
+  });
+
+  it('entrega la cantidad con su signo cuando el celular suma o resta', async () => {
+    const onScan = vi.fn();
+    apiMocks.leerCodigos
+      .mockResolvedValueOnce(respuesta(7))
+      .mockResolvedValueOnce(respuesta(9, [{ id: 8, codigo: '7702189060204', cantidad: 1 }, { id: 9, codigo: '7702189060204', cantidad: -1 }]))
+      .mockResolvedValue(respuesta(9));
+    render(<Prueba onScan={onScan} />);
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(onScan.mock.calls).toEqual([['7702189060204', 1], ['7702189060204', -1]]);
   });
 
   it('con el celular sin usar consulta cada 5 s, y pasa a cada segundo en cuanto el celular se activa', async () => {
@@ -78,7 +91,7 @@ describe('useEscanerRemoto', () => {
 
     await vi.advanceTimersByTimeAsync(1000); // 3.a consulta: entrega, y el id de partida no se perdio
     expect(apiMocks.leerCodigos).toHaveBeenNthCalledWith(3, 1);
-    expect(onScan).toHaveBeenCalledWith('7701000000011');
+    expect(onScan).toHaveBeenCalledWith('7701000000011', 1);
   });
 
   it('desactivado no consulta nada y al desmontar deja de consultar', async () => {

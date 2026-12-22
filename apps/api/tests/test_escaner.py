@@ -20,7 +20,7 @@ from src.api.services.escaner import (
     buzon_escaner,
 )
 from src.infrastructure.database.connection import get_db
-from src.infrastructure.database.models import Base, UsuarioModel
+from src.infrastructure.database.models import Base, ProductoModel, UsuarioModel
 from src.main import app
 
 
@@ -161,6 +161,12 @@ def escaner_client() -> Generator[tuple[TestClient, dict[str, str], dict[str, st
         seed.add_all([
             UsuarioModel(username="vendedor_esc", password_hash="x", rol="vendedor"),
             UsuarioModel(username="admin_esc", password_hash="x", rol="admin"),
+            ProductoModel(nombre="Arroz Diana 500g", codigo_barras="7702189060204", precio_costo=3000, precio_venta=4500,
+                          stock_actual=12, stock_minimo=2, catalogo="tienda", imagen_url="/uploads/arroz.jpg"),
+            ProductoModel(nombre="Producto retirado", codigo_barras="7701111111111", precio_costo=1, precio_venta=2,
+                          stock_actual=3, stock_minimo=0, catalogo="tienda", activo=False),
+            ProductoModel(nombre="Producto de cartera", codigo_barras="7702222222222", precio_costo=1, precio_venta=2,
+                          stock_actual=3, stock_minimo=0, catalogo="cartera"),
         ])
         seed.commit()
 
@@ -210,6 +216,96 @@ def test_api_el_pos_sabe_si_el_celular_esta_en_uso(escaner_client) -> None:
     client.get("/api/escaner/estado", headers=vendedor)  # la pagina del celular esta abierta
 
     assert client.get("/api/escaner/codigos", headers=vendedor).json()["celular_activo"] is True
+
+
+def test_api_el_sondeo_del_escaner_no_cae_en_el_limite_general_de_peticiones(escaner_client) -> None:
+    """El POS y el celular salen por la misma IP (el wifi de la tienda): el sondeo no puede agotar el limite de 100/min."""
+    client, vendedor, _ = escaner_client
+
+    estados = {client.get("/api/escaner/codigos", headers=vendedor).status_code for _ in range(130)}
+    estados |= {client.get("/api/escaner/estado", headers=vendedor).status_code for _ in range(130)}
+
+    assert estados == {200}
+
+
+def test_api_publicar_devuelve_la_ficha_del_producto_sin_costos(escaner_client) -> None:
+    client, vendedor, _ = escaner_client
+
+    respuesta = client.post("/api/escaner/codigos", json={"codigo": "7702189060204"}, headers=vendedor).json()
+
+    assert respuesta["producto"] == {
+        "id": respuesta["producto"]["id"], "nombre": "Arroz Diana 500g", "precio_venta": 4500.0, "stock_actual": 12,
+        "imagen_url": "/uploads/arroz.jpg",
+    }
+
+
+def test_api_un_codigo_sin_producto_se_publica_igual_pero_sin_ficha(escaner_client) -> None:
+    """El POS mostrara su propio error; el celular solo avisa que no existe. Tampoco hay ficha de lo retirado o de cartera."""
+    client, vendedor, _ = escaner_client
+
+    for codigo in ("7709999999999", "7701111111111", "7702222222222"):
+        respuesta = client.post("/api/escaner/codigos", json={"codigo": codigo}, headers=vendedor)
+        assert respuesta.status_code == 201
+        assert respuesta.json()["producto"] is None
+
+
+def test_api_la_cantidad_llega_al_pos_con_su_signo(escaner_client) -> None:
+    client, vendedor, _ = escaner_client
+    inicio = client.get("/api/escaner/codigos", headers=vendedor).json()
+
+    client.post("/api/escaner/codigos", json={"codigo": "7702189060204"}, headers=vendedor)  # escaneo normal: +1
+    client.post("/api/escaner/codigos", json={"codigo": "7702189060204", "cantidad": 3}, headers=vendedor)
+    client.post("/api/escaner/codigos", json={"codigo": "7702189060204", "cantidad": -1}, headers=vendedor)
+
+    recibido = client.get("/api/escaner/codigos", params={"desde_id": inicio["ultimo_id"]}, headers=vendedor).json()
+    assert [c["cantidad"] for c in recibido["codigos"]] == [1, 3, -1]
+
+
+@pytest.mark.parametrize("cantidad", [0, 100, -100, 1.5, "x"])
+def test_api_rechaza_cantidades_invalidas(escaner_client, cantidad) -> None:
+    client, vendedor, _ = escaner_client
+
+    respuesta = client.post("/api/escaner/codigos", json={"codigo": "7702189060204", "cantidad": cantidad}, headers=vendedor)
+
+    assert respuesta.status_code == 422
+
+
+def test_api_el_sondeo_no_consulta_la_base_para_dejar_dormir_a_neon(escaner_client) -> None:
+    """El POS y el celular consultan cada pocos segundos: si cada una tocara la base, Neon no se suspenderia nunca."""
+    client, vendedor, _ = escaner_client
+
+    def sin_base():
+        raise AssertionError("El sondeo del escaner consulto la base de datos")
+        yield  # pragma: no cover  (lo convierte en generador, como la dependencia real)
+
+    app.dependency_overrides[get_db] = sin_base
+
+    assert client.get("/api/escaner/codigos", headers=vendedor).status_code == 200
+    assert client.get("/api/escaner/estado", headers=vendedor).status_code == 200
+
+
+def test_api_el_sondeo_rechaza_tokens_falsos_o_de_otro_tipo_sin_consultar_la_base(escaner_client) -> None:
+    from src.auth.security import create_refresh_token
+
+    client, _, _ = escaner_client
+    refresco, *_ = create_refresh_token(username="vendedor_esc", role="vendedor")
+
+    assert client.get("/api/escaner/codigos", headers={"Authorization": "Bearer inventado"}).status_code == 401
+    assert client.get("/api/escaner/estado", headers={"Authorization": f"Bearer {refresco}"}).status_code == 401
+
+
+def test_ping_no_consulta_la_base(escaner_client) -> None:
+    """El monitor de disponibilidad lo llama de dia y de noche: no puede mantener despierta la base."""
+    client, _, _ = escaner_client
+
+    def sin_base():
+        raise AssertionError("/ping consulto la base de datos")
+        yield  # pragma: no cover
+
+    app.dependency_overrides[get_db] = sin_base
+
+    assert client.get("/ping").json() == {"status": "ok"}
+    assert client.head("/ping").status_code == 200
 
 
 @pytest.mark.parametrize("codigo", ["123", "", "77 02", "77;DROP", "x" * 65])

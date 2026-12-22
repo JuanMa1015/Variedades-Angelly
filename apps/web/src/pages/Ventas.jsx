@@ -299,6 +299,51 @@ const Ventas = () => {
     return true;
   };
 
+  // Botones + / - del celular: suma o resta unidades de un producto en el carrito (sin pasar del stock ni quedar en 0).
+  const handleAjusteRemoto = async (rawCode, delta) => {
+    const code = String(rawCode || '').trim();
+    cleanMessages();
+
+    let producto;
+    try {
+      producto = await findProductByCode(code);
+    } catch (err) {
+      setError(err.message || 'No se pudo buscar el código de barras');
+      pitar(false);
+      return false;
+    }
+    if (!producto) {
+      setError(`No existe un producto con el código ${code}`);
+      pitar(false);
+      return false;
+    }
+    const stock = Number(producto.stock_actual || 0);
+    if (delta > 0 && stock <= 0) {
+      setError(`"${producto.nombre}" no tiene stock disponible`);
+      pitar(false);
+      return false;
+    }
+
+    setTicket((current) => {
+      const existing = current.items.find((item) => Number(item.producto_id) === Number(producto.id));
+      const nueva = Math.min(Number(existing?.cantidad || 0) + delta, stock);
+      if (!existing && nueva <= 0) return current;
+      let items;
+      if (nueva <= 0) items = current.items.filter((item) => item !== existing);
+      else if (existing) items = current.items.map((item) => (item === existing ? { ...item, cantidad: nueva } : item));
+      else items = [...current.items, { producto_id: String(producto.id), cantidad: nueva }];
+      return { ...current, items };
+    });
+    if (delta > 0) preferences.registerUse(producto.id);
+    pitar(true);
+    return true;
+  };
+
+  // Lo que llega del celular: un escaneo normal (+1) o un ajuste con los botones (+n / -n).
+  const handleEscaneoRemoto = (codigo, cantidad = 1) => {
+    void (cantidad === 1 ? handleScanCode(codigo) : handleAjusteRemoto(codigo, cantidad));
+  };
+
   // ── Venta ──
 
   const handleSubmitVenta = async (event) => {
@@ -514,7 +559,7 @@ const Ventas = () => {
   // Lo que el celular lee con su camara (pagina /escaner) entra por el mismo camino que un lector USB.
   useEscanerRemoto({
     enabled: esVendedor && escaneoActivo,
-    onScan: (codigo) => { void handleScanCode(codigo); },
+    onScan: handleEscaneoRemoto,
   });
 
   return (

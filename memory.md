@@ -226,8 +226,16 @@ Efectos:
   código en `POST /api/escaner/codigos`; el POS (`useEscanerRemoto`) consulta
   `GET /api/escaner/codigos?desde_id=` y lo trata como un escaneo normal: **cada segundo
   mientras el celular está en uso** (la respuesta trae `celular_activo`, que sube cuando la
-  página del celular consulta `/estado` o publica) y **cada 5 s el resto del tiempo** (cada
-  consulta revalida al usuario en la base, y a 1 s mantenía Neon despierto sin necesidad).
+  página del celular consulta `/estado` o publica) y **cada 5 s el resto del tiempo**.
+  **El sondeo (`GET /codigos` y `/estado`) toma la identidad solo del token** (`require_roles(...,
+  desde_la_base=False)`, sin consultar la base): así no mantiene despierto a Neon (plan gratis,
+  100 CU-h/mes). Contrapartida: un usuario desactivado o con la sesión cerrada podría seguir
+  leyendo el buzón hasta que venza su token. `POST /codigos` sí valida en la base.
+  **Ficha y cantidades**: `POST /codigos` acepta `cantidad` (±1..99, no 0; 1 por defecto) y
+  devuelve `producto` (nombre, `precio_venta`, `stock_actual`, `imagen_url`; sin costos; solo
+  catálogo tienda y activo) o `null`. El celular muestra una ficha con foto, precio, stock y
+  botones −/+; el POS aplica `+n`/`-n` en `handleAjusteRemoto` (tope: el stock; sin cantidades
+  negativas; restar lo que no está en el carrito no hace nada).
   Los ids del buzón empiezan en la **hora en ms** del arranque, para que tras reiniciar el
   servidor sigan por encima de lo que recuerda un POS abierto (con un contador en 0 el POS
   ignoraba los códigos nuevos).
@@ -989,3 +997,6 @@ apps\api\.venv\Scripts\python.exe -m alembic -c apps\api\alembic.ini upgrade hea
 - **Abono libre y cierre a la vez**: `POST /api/caja/ingresos` bloquea el turno abierto (`FOR UPDATE`) igual que el cierre; si el cierre gana, el abono recibe 409 en vez de quedar en un turno ya calculado.
 - **Descuadre** (`esperado_vs_real`) se guarda redondeado a 2 decimales (antes podía quedar `0.29999999999563443`).
 - Pendiente: la venta (`exigir_caja_abierta`) tampoco bloquea el turno frente a un cierre simultáneo; idempotencia en abono libre y Mamita.
+- **Limite de peticiones**: las 3 rutas de `/api/escaner` estan exentas del limite general de 100/min por IP (`@limiter.exempt`). El POS (1 consulta/s) y el celular salen por la misma IP del wifi de la tienda; con el limite, el POS recibia 429, no se marcaba como conectado y el celular decia `Abre el POS`. Siguen exigiendo sesion y rol de vendedor.
+
+- **Neon dormido (plan gratis)**: la base solo debe estar despierta cuando alguien la usa. `/ping` (sin base) es el endpoint para el monitor de disponibilidad (UptimeRobot, palabra clave `ok`); `/health` sigue revisando base, migraciones e imágenes y es para la revisión a mano y el healthcheck de Docker. El POS ya no refresca el catálogo con un temporizador: lo hace al volver a la ventana o al tocarlo tras 5 min de pausa (`useVentasData`). Con eso, un POS abierto toda la noche no despierta la base. Neon se despierta en 1-2 s; Render (servidor) tarda ~1 min, por eso el monitor lo mantiene despierto.

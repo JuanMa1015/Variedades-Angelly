@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, CheckCircle2, MonitorSmartphone, TriangleAlert } from 'lucide-react';
+import { Camera, MonitorSmartphone, TriangleAlert } from 'lucide-react';
 import { fetchEstadoEscaner, publicarCodigo } from '../api/escanerApi';
+import FichaEscaneada from './Escaner/FichaEscaneada';
 import { pitar } from './Ventas/scanSound';
 
 const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'];
 const INTERVALO_LECTURA_MS = 120;
 const MISMO_CODIGO_MS = 2500; // el mismo codigo seguido, con el producto aun frente a la camara, no se manda dos veces
-const MAX_HISTORIAL = 6;
+const MAX_FICHAS = 6;
 
 const soportaCamara = () => typeof window !== 'undefined'
   && 'BarcodeDetector' in window
@@ -18,22 +19,39 @@ const EscanerCelular = () => {
   const videoRef = useRef(null);
   const ultimo = useRef({ codigo: '', momento: 0 });
   const [fase, setFase] = useState(soportaCamara() ? 'iniciando' : 'sin-soporte');
-  const [historial, setHistorial] = useState([]);
+  const [fichas, setFichas] = useState([]);
   const [posConectado, setPosConectado] = useState(null);
 
-  const registrar = useCallback(async (codigo) => {
+  // `delta`: +1 escaneo normal (sube la ficha al inicio); +1 / -1 de los botones ajusta la ficha donde esta.
+  const registrar = useCallback(async (codigo, delta = 1, desdeCamara = true) => {
     const hora = new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     try {
-      const respuesta = await publicarCodigo(codigo);
+      const respuesta = await publicarCodigo(codigo, delta);
       setPosConectado(respuesta.pos_conectado);
       navigator.vibrate?.(60);
-      pitar(true);
-      setHistorial((actual) => [{ codigo, hora, ok: true }, ...actual].slice(0, MAX_HISTORIAL));
+      pitar(Boolean(respuesta.producto));
+      setFichas((actual) => {
+        const previa = actual.find((ficha) => ficha.codigo === codigo);
+        const nueva = {
+          codigo, hora, error: '',
+          producto: respuesta.producto ?? previa?.producto ?? null,
+          cantidad: Math.max(0, (previa?.cantidad ?? 0) + delta),
+        };
+        if (previa && !desdeCamara) return actual.map((ficha) => (ficha === previa ? nueva : ficha));
+        return [nueva, ...actual.filter((ficha) => ficha !== previa)].slice(0, MAX_FICHAS);
+      });
     } catch (err) {
       pitar(false);
-      setHistorial((actual) => [{ codigo, hora, ok: false, error: err.message || 'No se pudo enviar' }, ...actual].slice(0, MAX_HISTORIAL));
+      const error = err.message || 'No se pudo enviar';
+      setFichas((actual) => {
+        const previa = actual.find((ficha) => ficha.codigo === codigo);
+        if (previa?.producto) return actual.map((ficha) => (ficha === previa ? { ...ficha, error } : ficha));
+        return [{ codigo, hora, producto: null, cantidad: 0, error }, ...actual.filter((ficha) => ficha !== previa)].slice(0, MAX_FICHAS);
+      });
     }
   }, []);
+
+  const ajustar = useCallback((codigo, delta) => { void registrar(codigo, delta, false); }, [registrar]);
 
   // Camara + lectura continua.
   useEffect(() => {
@@ -91,7 +109,7 @@ const EscanerCelular = () => {
     };
   }, [registrar]);
 
-  // Avisa si hay un POS abierto escuchando (el POS consulta cada segundo).
+  // Avisa si hay un POS abierto escuchando (el POS consulta cada pocos segundos).
   useEffect(() => {
     if (fase !== 'listo') return undefined;
     let activo = true;
@@ -140,16 +158,8 @@ const EscanerCelular = () => {
       </div>
       <p className="text-center text-sm text-gray-500">Apunta al código de barras dentro del recuadro. Se envía solo al POS del computador.</p>
 
-      <ul className="space-y-1.5" aria-label="Últimos escaneos">
-        {historial.map((item, indice) => (
-          <li key={`${item.hora}-${indice}`} className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm ${item.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
-            <span className="flex items-center gap-2 font-semibold tabular-nums">
-              {item.ok ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> : <TriangleAlert className="h-4 w-4" aria-hidden="true" />}
-              {item.codigo}
-            </span>
-            <span className="text-xs">{item.ok ? item.hora : item.error}</span>
-          </li>
-        ))}
+      <ul className="space-y-2" aria-label="Últimos escaneos">
+        {fichas.map((ficha) => <FichaEscaneada key={ficha.codigo} ficha={ficha} onAjustar={ajustar} />)}
       </ul>
     </div>
   );

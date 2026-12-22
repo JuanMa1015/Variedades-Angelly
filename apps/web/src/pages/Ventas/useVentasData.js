@@ -11,8 +11,7 @@ const fetchJson = async ({ endpoint, signal, errorMessage }) => {
 };
 
 const MAX_PAGINAS_CATALOGO = 10; // hasta 2.000 productos
-const REFRESCO_PERIODICO_MS = 3 * 60_000;
-const REFRESCO_AL_VOLVER_MS = 30_000;
+const REFRESCO_TRAS_PAUSA_MS = 5 * 60_000; // si el catalogo tiene mas de 5 min al volver a usar el POS, se actualiza
 
 const asList =(payload) => (Array.isArray(payload) ? payload : []);
 
@@ -106,17 +105,18 @@ export const useVentasData = (token) => {
         refrescando.current = false;
       }
     };
-    const alVolver = () => {
-      if (!document.hidden && Date.now() - ultimaCarga.current > REFRESCO_AL_VOLVER_MS) void refrescar();
+    // Sin temporizador: refrescar cada pocos minutos con la pantalla quieta mantendria encendida la base (Neon, plan
+    // gratis, con horas limitadas) aunque nadie venda. Se refresca cuando alguien vuelve a usar el POS tras una pausa:
+    // un toque, una tecla, o volver a la ventana. La base despierta en un par de segundos, sin que el cajero espere.
+    const alUsar = () => {
+      if (!document.hidden && Date.now() - ultimaCarga.current > REFRESCO_TRAS_PAUSA_MS) void refrescar();
     };
 
-    const intervalo = setInterval(() => void refrescar(), REFRESCO_PERIODICO_MS);
-    document.addEventListener('visibilitychange', alVolver);
-    window.addEventListener('focus', alVolver);
+    const eventos = [['document', 'visibilitychange'], ['window', 'focus'], ['window', 'pointerdown'], ['window', 'keydown']];
+    const destino = (nombre) => (nombre === 'document' ? document : window);
+    eventos.forEach(([donde, evento]) => destino(donde).addEventListener(evento, alUsar, { passive: true }));
     return () => {
-      clearInterval(intervalo);
-      document.removeEventListener('visibilitychange', alVolver);
-      window.removeEventListener('focus', alVolver);
+      eventos.forEach(([donde, evento]) => destino(donde).removeEventListener(evento, alUsar));
     };
   }, [reload, token]);
 
