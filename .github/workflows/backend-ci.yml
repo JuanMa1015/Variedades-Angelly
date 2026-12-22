@@ -74,9 +74,12 @@ jobs:
           pip install -r requirements.txt
 
       - name: Audit Python dependencies
+        # CVE-2026-137940 (Pillow 13.0.0, ImageMath: dividir INT32_MIN entre -1 tumba el proceso) se corrige en
+        # Pillow 13.1.0, que aun no esta en PyPI (la ultima es 13.0.0). La app solo usa PIL.Image para validar
+        # imagenes y nunca ImageMath, asi que no hay exposicion. QUITAR --ignore-vuln al subir a Pillow >= 13.1.0.
         run: |
           pip install pip-audit
-          pip-audit -r requirements.txt --strict --progress-spinner off
+          pip-audit -r requirements.txt --strict --progress-spinner off --ignore-vuln CVE-2026-137940
 
       - name: Lint Python (imports sin usar, errores de sintaxis)
         run: |
